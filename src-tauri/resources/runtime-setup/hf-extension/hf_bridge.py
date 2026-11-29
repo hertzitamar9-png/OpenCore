@@ -47,6 +47,7 @@ from hf_download_queue import DownloadQueue
 from hf_speech import SpeechManager, supports as supports_speech
 from hf_tts import TtsManager, supports as supports_tts
 from hf_nanbeige_extreme import ENGINE as NANBEIGE_ENGINE, LIBS as NANBEIGE_LIBS, MODEL_IDS as NANBEIGE_EXTREME_IDS
+from hf_nanbeige_extreme import IDENTITY as NANBEIGE_EXTREME_ID, NATIVE_CONTEXT as NANBEIGE_NATIVE_CONTEXT
 import hardware_profile
 
 
@@ -686,6 +687,9 @@ class BridgeState:
         mode=entry.get('operatingMode','echo' if text_runtime else 'native')
         preparation = (entry.get('runtimePreparations') or {}).get(mode) or entry.get("runtimePreparation") or {}
         if text_runtime and preparation.get('operatingMode','echo')!=mode:preparation={}
+        if (entry.get('id') == NANBEIGE_EXTREME_ID and mode == 'native' and
+                preparation.get('contextTokens') != NANBEIGE_NATIVE_CONTEXT):
+            preparation = {}
         result['runtimePreparation']=copy.deepcopy(preparation)
         result['operatingMode']=mode
         if entry.get('format') == 'gguf' and supports_text_generation(entry):
@@ -1891,7 +1895,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 value['runtime'] = {
                     'status': 'running' if running else 'starting' if stage else 'stopped',
                     'profile': body['profile'],
-                    'contextSize': value.get('context', {}).get('modelContextTokens') or (proof or {}).get('contextTokens') or entry['contextTokens'],
+                    'contextSize': value.get('context', {}).get('modelContextTokens') or (proof or {}).get('contextTokens') or mode_context(entry),
                     **({'loadStage': stage} if stage else {}),
                 }
                 return self._send(200,value)

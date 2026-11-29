@@ -89211,7 +89211,7 @@
       "modelType": "nanbeige",
       "localDerived": true,
       "builtInDescription": "Pinned local Q8 derivative of Nanbeige4.2 with Q8 DSpark and prompt lookup.",
-      "description": "8K context, CUDA-only. Speculative decoding verifies draft tokens against the target.",
+      "description": "Native uses a 262,144-token window with a compressed attention cache split between CUDA and system RAM. ECHO uses an 8,192-token window with DSpark acceleration.",
       "originalRepository": "Nanbeige/Nanbeige4.2-3B",
       "sourceUrl": "https://huggingface.co/Nanbeige/Nanbeige4.2-3B",
       "license": "apache-2.0",
@@ -89225,15 +89225,16 @@
         "text"
       ],
       "contextTokens": 8192,
-      "supportedContextTokens": 8192,
+      "supportedContextTokens": 262144,
+      "publishedContextTokens": 262144,
       "memoryMode": "echo",
       "echoWorkingWindowTokens": 8192,
       "operatingMode": "native",
       "operatingModes": [
         {
           "id": "native",
-          "targetContextTokens": 1048576,
-          "contextTokens": 8192,
+          "targetContextTokens": 262144,
+          "contextTokens": 262144,
           "supported": true
         },
         {
@@ -89246,8 +89247,8 @@
       "modeAvailability": [
         {
           "id": "native",
-          "targetContextTokens": 1048576,
-          "contextTokens": 8192,
+          "targetContextTokens": 262144,
+          "contextTokens": 262144,
           "supported": true,
           "scope": "text"
         },

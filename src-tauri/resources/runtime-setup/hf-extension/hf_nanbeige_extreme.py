@@ -16,6 +16,8 @@ REPO = "local/Nanbeige-Extreme"
 ORIGINAL_VARIANT = "local:nanbeige-extreme-original-q8"
 ORIGINAL_IDENTITY = stable_id(REPO, ORIGINAL_VARIANT)
 MODEL_IDS = frozenset((IDENTITY, ORIGINAL_IDENTITY))
+NATIVE_CONTEXT = 262144
+ECHO_CONTEXT = 8192
 TARGET = "Nanbeige4.2-3B-SAT-Q8_0.gguf"
 DRAFT = "Nanbeige4.2-3B-DSpark-Q8_0.gguf"
 ORIGINAL_DRAFT = "Nanbeige4.2-3B-DSpark-Q4_K_M.gguf"
@@ -37,11 +39,15 @@ def _pin(repo, rev, name, size, digest, role):
     return dict(repository=repo,revision=rev,filename=name,bytes=size,sha256=digest,
                 gitBlobSha1=None,role=role,pinned=True)
 
-def catalog_entry():
+def catalog_entry(*, extended_native=True):
     files=[_pin(REPO,REVISION,TARGET,TARGET_BYTES,TARGET_SHA,"model"),
            _pin(REPO,REVISION,DRAFT,DRAFT_BYTES,DRAFT_SHA,"support")]
-    modes=[dict(id=m,targetContextTokens=t,contextTokens=8192,supported=True)
-           for m,t in (("native",1048576),("echo",32768))]
+    native_context = NATIVE_CONTEXT if extended_native else ECHO_CONTEXT
+    modes = [
+        dict(id="native", targetContextTokens=NATIVE_CONTEXT if extended_native else 1048576,
+             contextTokens=native_context, supported=True),
+        dict(id="echo", targetContextTokens=32768, contextTokens=ECHO_CONTEXT, supported=True),
+    ]
     return dict(id=IDENTITY,repository=REPO,revision=REVISION,variantKey="local:nanbeige-extreme-q8",
         format="gguf",quantization="Q8_0",subdirectory="",category="text",files=files,
         bytes=TARGET_BYTES+DRAFT_BYTES,installable=True,status="not-installed",
@@ -51,11 +57,12 @@ def catalog_entry():
         builtIn=True,nativeModelIds=[],libraryCategory="text",origin="nanbeige-extreme",
         managedEngine=ENGINE,modelType="nanbeige",localDerived=True,
         builtInDescription="Pinned local Q8 derivative of Nanbeige4.2 with Q8 DSpark and prompt lookup.",
-        description="8K context, CUDA-only. Speculative decoding verifies draft tokens against the target.",
+        description="Native uses a 262,144-token window with a compressed attention cache split between CUDA and system RAM. ECHO uses an 8,192-token window with DSpark acceleration.",
         originalRepository="Nanbeige/Nanbeige4.2-3B",sourceUrl="https://huggingface.co/Nanbeige/Nanbeige4.2-3B",
         license="apache-2.0",supportsTextChat=True,supportsTextGeneration=True,outputsText=True,
-        inputModalities=["text"],outputModalities=["text"],contextTokens=8192,supportedContextTokens=8192,
-        memoryMode="echo",echoWorkingWindowTokens=8192,operatingMode="native",operatingModes=modes,modeAvailability=[dict(x,scope="text") for x in modes],
+        inputModalities=["text"],outputModalities=["text"],contextTokens=ECHO_CONTEXT,supportedContextTokens=native_context,
+        **({"publishedContextTokens": NATIVE_CONTEXT} if extended_native else {}),
+        memoryMode="echo",echoWorkingWindowTokens=ECHO_CONTEXT,operatingMode="native",operatingModes=modes,modeAvailability=[dict(x,scope="text") for x in modes],
         runtimePreference="cuda")
 
 def original_catalog_entry():
@@ -65,7 +72,7 @@ def original_catalog_entry():
     files = [_pin(REPO, revision, pin["filename"], pin["bytes"], pin["sha256"], role)
              for pin, role in ((target, "model"), (draft, "support"))]
     label = "Nanbeige Extreme (Original Q8)"
-    return dict(catalog_entry(), id=ORIGINAL_IDENTITY, revision=revision, variantKey=ORIGINAL_VARIANT,
+    return dict(catalog_entry(extended_native=False), id=ORIGINAL_IDENTITY, revision=revision, variantKey=ORIGINAL_VARIANT,
         files=files, bytes=sum(pin["bytes"] for pin in files), familyId="local-nanbeige-extreme-original",
         familyLabel=label, name=label, localDerived=False,
         builtInDescription="Original Nanbeige4.2 Q8 checkpoint with DSpark acceleration.",
@@ -193,7 +200,7 @@ def install(entry,downloader,pause,report,parallel_ranges=True):
         return receipt
 
 def plan(entry,root,prefer_gpu=True,override=None):
-    from hf_runtime import _weight_folder
+    from hf_runtime import _available_memory, _weight_folder
     from managed_engines import executable,cuda_driver_version
     from model_modes import mode_context,NATIVE_TARGET,ECHO_TARGET
     check_entry(entry)
@@ -202,18 +209,30 @@ def plan(entry,root,prefer_gpu=True,override=None):
     if cuda_driver_version()<12040:
         raise ValueError("Nanbeige Extreme requires a CUDA 12.4-compatible NVIDIA driver")
     folder=_weight_folder(entry,root)
-    ctx=mode_context(entry)
-    if ctx!=8192:raise ValueError("Nanbeige Extreme is verified at 8192 context tokens")
     mode=entry.get("operatingMode","native")
     original = entry["id"] == ORIGINAL_IDENTITY
+    extended_native = mode == "native" and not original
+    ctx = NATIVE_CONTEXT if extended_native else mode_context(entry)
+    if not extended_native and ctx != ECHO_CONTEXT:
+        raise ValueError("This Nanbeige Extreme profile uses an 8,192-token context")
+    if extended_native:
+        free_ram = _available_memory()
+        if free_ram is not None and free_ram < 12 * 1024 ** 3:
+            raise ValueError(f"Nanbeige Native 262K needs at least 12 GiB of available system RAM to start safely. "
+                             f"Windows has {free_ram / 1024 ** 3:.1f} GiB free.")
     target, draft = (folder / pin["filename"] for pin in entry["files"])
     speculation = "draft-dspark" if original else "ngram-simple,draft-dspark"
-    cmd=[str(executable(root,ENGINE)),"-m",str(target),"-a",entry["id"],"-ngl","99","-fa","on",
+    cmd=[str(executable(root,ENGINE)),"-m",str(target),"-a",entry["id"],"-fa","on",
          "-c",str(ctx),"-np","1","--host","127.0.0.1","--port","{port}","--api-key-file","{keyfile}",
-         "--no-webui","--no-cache-prompt","--cache-ram","0","--spec-type",speculation,
-         "-md",str(draft),"-ngld","99","--spec-draft-n-max","7","--spec-draft-p-min","0",
-         "--spec-ngram-simple-size-n","8","--spec-ngram-simple-size-m","48","-t","4","-tb","4",
-         "--backend-sampling","--no-context-shift","--jinja","--offline","-lv","4","--fit","off"]
+         "--no-webui","--no-cache-prompt","--cache-ram","0","-t","4","-tb","4",
+         "--no-context-shift","--jinja","--offline","-lv","4"]
+    if extended_native:
+        cmd += ["-ctk","q4_0","-ctv","q4_0","--fit","on","-fitt","2300","-b","256","-ub","128"]
+    else:
+        cmd += ["-ngl","99","--spec-type",speculation,"-md",str(draft),"-ngld","99",
+                "--spec-draft-n-max","7","--spec-draft-p-min","0","--spec-ngram-simple-size-n","8",
+                "--spec-ngram-simple-size-m","48","--backend-sampling","--fit","off"]
     return dict(command=cmd,context=ctx,operatingMode=mode,
-        requestedContextTokens=NATIVE_TARGET if mode=="native" else ECHO_TARGET,format="gguf",
+        requestedContextTokens=NATIVE_CONTEXT if extended_native else (NATIVE_TARGET if mode=="native" else ECHO_TARGET),format="gguf",
+        exactContext=extended_native,
         folder=str(folder),runtimeBackend="cuda",publisherEngine=ENGINE,engineFamily=ENGINE,cudaLibraryId=LIBS)

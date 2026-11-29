@@ -23,6 +23,184 @@ from model_modes import mode_context, supports_text_generation, NATIVE_TARGET, E
 from hf_nanbeige_extreme import MODEL_IDS as NANBEIGE_EXTREME_IDS
 
 
+CHECKPOINT_PROMPT = ('Create a concise working-memory summary of the conversation above. Preserve active goals, '
+                     'constraints, decisions, unresolved tasks, file paths, tool results, and facts needed to '
+                     'continue. Do not add commentary.')
+CHECKPOINT_PREFIX = 'OpenCore native checkpoint v1\n'
+
+
+def native_checkpoint_request(messages):
+    if not messages or messages[-1].get('role') != 'user':
+        return False
+    content = messages[-1].get('content')
+    if not isinstance(content, str):
+        return False
+    content = content.strip()
+    return content == CHECKPOINT_PROMPT or (
+        content.startswith('You are performing a CONTEXT CHECKPOINT COMPACTION. Create a handoff summary')
+        and content.endswith('helping the next LLM seamlessly continue the work.'))
+
+
+def restore_native_checkpoint(messages, conversation):
+    restored = []
+    existing_users = {message.get('content') for message in messages if message.get('role') == 'user'
+                      and isinstance(message.get('content'), str)}
+    existing_calls = {call.get('id') for message in messages for call in message.get('tool_calls') or []}
+    existing_results = {message.get('tool_call_id') for message in messages if message.get('role') == 'tool'}
+    for message in messages:
+        content = message.get('content')
+        if not isinstance(content, str) or CHECKPOINT_PREFIX not in content:
+            restored.append(message)
+            continue
+        prefix, _, encoded = content.partition(CHECKPOINT_PREFIX)
+        if not prefix.startswith(('Compacted prior conversation state:\n',
+                                  'Another language model started to solve this problem and produced a summary')):
+            restored.append(message)
+            continue
+        if len(encoded) > 64 * 1024:
+            continue
+        try:
+            checkpoint = json.loads(encoded)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(checkpoint, dict) or checkpoint.get('conversation') != conversation:
+            continue
+        items = checkpoint.get('messages')
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get('content'), str):
+                continue
+            role = item.get('role')
+            if role == 'user' and item.get('content') not in existing_users:
+                restored.append(item)
+                existing_users.add(item['content'])
+            elif role == 'assistant':
+                calls = [call for call in (item.get('tool_calls') or []) if isinstance(call, dict)
+                         and isinstance(call.get('id'), str) and call['id'] not in existing_calls]
+                if calls or item.get('content'):
+                    restored.append({**item, **({'tool_calls': calls} if item.get('tool_calls') else {})})
+                    existing_calls.update(call.get('id') for call in calls)
+            elif (role == 'tool' and item.get('tool_call_id') in existing_calls
+                  and item.get('tool_call_id') not in existing_results):
+                restored.append(item)
+                existing_results.add(item['tool_call_id'])
+    return restored
+
+
+def native_checkpoint(messages, conversation):
+    """Pack recent conversation evidence while leaving the saved chat intact."""
+    def excerpt(content, length):
+        if len(content) <= length:
+            return content
+        return content[:length * 2 // 3] + '\n[Earlier detail is in the saved chat.]\n' + content[-length // 3:]
+
+    messages = restore_native_checkpoint(messages, conversation)
+    results = {message.get('tool_call_id'): message for message in messages if message.get('role') == 'tool'}
+    retained = []
+    budget = 10_000
+    user_count = 0
+    for message in reversed(messages):
+        role = message.get('role')
+        content = message.get('content') or ''
+        content = content if isinstance(content, str) else '\n'.join(
+            part.get('text', '') for part in content if isinstance(part, dict) and part.get('type') == 'text')
+        batch = []
+        if role == 'user' and content.strip() and user_count < 4:
+            batch.append({'role': 'user', 'content': excerpt(content, 4096 if user_count == 0 else 768)})
+            user_count += 1
+        elif role == 'assistant':
+            for call in message.get('tool_calls') or []:
+                call_id = call.get('id')
+                if not isinstance(call_id, str) or not call_id:
+                    continue
+                result = results.get(call_id)
+                function = call.get('function') or {}
+                arguments = function.get('arguments')
+                if not result or not isinstance(result.get('content'), str) or not isinstance(arguments, str):
+                    continue
+                try:
+                    parsed = json.loads(arguments)
+                except (ValueError, RecursionError):
+                    continue
+                if not isinstance(parsed, dict):
+                    continue
+                if len(arguments) > 800:
+                    # Keep action and file paths while dropping large edit bodies from completed calls.
+                    arguments = json.dumps({key: value for key, value in parsed.items()
+                                            if isinstance(value, str) and len(value) <= 256})
+                    if len(arguments) > 800:
+                        arguments = '{}'
+                compact_call = {**call, 'function': {**function, 'arguments': arguments}}
+                batch.extend((
+                    {'role': 'assistant', 'content': '', 'tool_calls': [compact_call]},
+                    {'role': 'tool', 'tool_call_id': call_id, 'content': excerpt(result['content'], 900)},
+                ))
+            if not batch and content.strip():
+                batch.append({'role': 'assistant', 'content': excerpt(content, 560)})
+        cost = len(json.dumps(batch, ensure_ascii=False)) if batch else 0
+        if batch and (cost <= budget - (0 if user_count else 4600) or role == 'user' and user_count == 1):
+            retained.append(batch)
+            budget -= cost
+    return CHECKPOINT_PREFIX + json.dumps(
+        {'conversation': conversation, 'messages': [message for batch in reversed(retained) for message in batch]},
+        ensure_ascii=False, separators=(',', ':'))
+
+
+def nanbeige_split(text):
+    markers = re.finditer(r'```[\s\S]*?(?:```|$)|`[^`\r\n]*`|</think>', text, re.IGNORECASE)
+    end = next((match for match in markers if match.group().lower() == '</think>'), None)
+    if end is None:
+        return None
+    reasoning = re.sub(r'^\s*<think>\s*', '', text[:end.start()], flags=re.IGNORECASE).strip()
+    answer = re.sub(r'^(?:\s*</think>)*\s*', '', text[end.end():], flags=re.IGNORECASE)
+    return reasoning, answer
+
+
+class NanbeigeStream:
+    """Keep ambiguous preamble tokens out of the answer until a boundary is known."""
+
+    def __init__(self):
+        self.pending = ''
+        self.reasoning = False
+        self.answering = False
+        self.finish_reason = None
+        self.tool_call = False
+
+    def line(self, chunk):
+        if not chunk.startswith(b'data:'):
+            return chunk
+        try:
+            event = json.loads(chunk[5:])
+        except ValueError:
+            return chunk
+        for choice in event.get('choices') or []:
+            self.finish_reason = choice.get('finish_reason') or self.finish_reason
+            delta = choice.get('delta')
+            if not isinstance(delta, dict):
+                continue
+            self.tool_call |= bool(delta.get('tool_calls'))
+            if self.answering:
+                continue
+            self.reasoning |= bool(delta.get('reasoning_content'))
+            self.pending += delta.pop('content', None) or ''
+            split = nanbeige_split(self.pending) if '</think>' in self.pending.lower() else None
+            if split is None and choice.get('finish_reason'):
+                if self.pending.lstrip().lower().startswith('<think>'):
+                    split = (self.pending.lstrip()[len('<think>'):].strip(), '')
+                else:
+                    split = ('', self.pending)
+            if split is not None:
+                reasoning, answer = split
+                if reasoning and not self.reasoning:
+                    delta['reasoning_content'] = reasoning
+                if answer:
+                    delta['content'] = answer
+                self.answering = bool(answer)
+                self.pending = ''
+        return b'data: ' + json.dumps(event, ensure_ascii=False).encode('utf-8') + b'\n'
+
+
 def automatic_memory_request(payload):
     # Native API profiles may prepend their effort instruction to the fixed
     # extractor request. It is still auxiliary inference, never another chat.
@@ -685,6 +863,11 @@ class RuntimeManager:
                 return try_other_gpu(RuntimeError(
                     f"The {plan['runtimeBackend'].upper()} runtime did not place any model layers on the GPU. "
                     f"The downloaded weights are kept. See the runtime log: {log_path}"))
+            if plan.get('exactContext'):
+                with log_path.open('rb') as log:
+                    startup = log.read(1024 * 1024)
+                if not re.search(rb'CUDA\d+\s+KV buffer size\s*=\s*[1-9]', startup):
+                    raise RuntimeError('Nanbeige Native 262K could not place its attention cache on CUDA. Free GPU memory and retry.')
         try:
             with self._request(upstream + '/props', key=key, timeout=5) as response:
                 props = json.load(response)
@@ -696,7 +879,10 @@ class RuntimeManager:
                 raise RuntimeError('The Transformers worker did not confirm a GPU and RAM load plan. The model files were kept.')
             plan['gpuModules'] = gpu_modules
             plan['cpuModules'] = props.get('cpuModules', 0)
-        plan['context'], context_verified = admitted_context(plan['context'], props)
+        requested_context = plan['context']
+        plan['context'], context_verified = admitted_context(requested_context, props)
+        if plan.get('exactContext') and (not context_verified or plan['context'] != requested_context):
+            raise RuntimeError(f'The local runtime did not confirm the requested {requested_context:,}-token context.')
         self._report_progress(stage='verifying-inference', detail='Checking an actual short generation')
         verification_request={'model': entry['id'], 'messages': [{'role': 'user', 'content': 'Say hello.'}],
                 'max_tokens': 8, 'temperature': 0, 'stream': False}
@@ -838,7 +1024,139 @@ class RuntimeManager:
                     if json.load(response).get('released') is not True:
                         raise RuntimeError('The local runtime did not release the memory capture lease.')
 
+    def _fit_nanbeige_native(self, body, active, maximum):
+        """Budget the rendered prompt, including tool definitions, on the real tokenizer."""
+        messages = []
+        rejected = set()
+        for message in body['messages']:
+            calls = message.get('tool_calls') or []
+            if calls:
+                valid_calls = []
+                for call in calls:
+                    try:
+                        arguments = json.loads((call.get('function') or {}).get('arguments', ''))
+                    except (ValueError, TypeError):
+                        arguments = None
+                    if isinstance(arguments, dict):
+                        valid_calls.append(call)
+                    elif call.get('id'):
+                        rejected.add(call['id'])
+                if len(valid_calls) != len(calls):
+                    message = {**message, 'tool_calls': valid_calls}
+                    if not valid_calls and not message.get('content'):
+                        continue
+            elif message.get('role') == 'tool' and message.get('tool_call_id') in rejected:
+                continue
+            messages.append(message)
+        body = {**body, 'messages': messages}
+
+        def measure(request):
+            template = {key: request[key] for key in ('messages', 'tools', 'tool_choice', 'chat_template_kwargs') if key in request}
+            with self._request(active['url'] + '/apply-template', template, active['key'], timeout=10) as response:
+                prompt = json.load(response)['prompt']
+            with self._request(active['url'] + '/tokenize', {'content': prompt, 'add_special': True, 'parse_special': True},
+                               active['key'], timeout=10) as response:
+                return len(json.load(response)['tokens'])
+
+        def compact(node):
+            if isinstance(node, list):
+                return [compact(item) for item in node]
+            if isinstance(node, dict):
+                return {key: value.split('\n', 1)[0][:112] if key == 'description' and isinstance(value, str)
+                        else compact(value) for key, value in node.items()}
+            return node
+
+        def name(tool):
+            return (tool.get('function') or {}).get('name') or ''
+
+        def canonical_name(tool):
+            raw = name(tool)
+            alias = re.match(r'^ocns_(\d+)_(.+)$', raw)
+            if alias:
+                size, tail = int(alias[1]), alias[2]
+                if 0 < size < len(tail) - 1 and tail[size] == '_':
+                    return tail[:size] + '__' + tail[size + 1:]
+            return raw
+
+        def built_in(tool):
+            canonical = canonical_name(tool)
+            return canonical.startswith(('mcp__opencore__', 'mcp__opencore_pipelines_', 'mcp__cua_driver__', 'multi_agent_v1__')) or canonical in {
+                'exec_command', 'write_stdin', 'apply_patch', 'view_image', 'request_user_input',
+                'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
+                'get_goal', 'create_goal', 'update_goal'}
+
+        reserve = min(2048, max(256, maximum // 4))
+        count = measure(body)
+        tools = body.get('tools') or []
+        if tools and count > maximum - reserve:
+            body = {**body, 'tools': [compact(tool) if built_in(tool) else tool for tool in tools]}
+            count = measure(body)
+        if tools and count > maximum - reserve:
+            used = {name(call) for message in body['messages'] for call in message.get('tool_calls') or []}
+            required = used | {name(body['tool_choice'])} if isinstance(body.get('tool_choice'), dict) else used
+            core = {'exec_command', 'write_stdin', 'apply_patch', 'view_image', 'dev', 'artifact', 'artifacts', 'create_artifact',
+                    'system_use', 'desktop_use', 'testing_lab', 'request_user_input'}
+            body = {**body, 'tools': [tool for tool in body['tools'] if
+                    not built_in(tool) or name(tool) in required or canonical_name(tool).rsplit('__', 1)[-1] in core]}
+            count = measure(body)
+        while count > maximum - reserve:
+            users = [index for index, message in enumerate(body['messages']) if message.get('role') == 'user']
+            if len(users) < 2:
+                break
+            body = {**body, 'messages': body['messages'][:users[0]] + body['messages'][users[1]:]}
+            count = measure(body)
+        if count > maximum - reserve:
+            messages = []
+            for message in body['messages']:
+                content = message.get('content')
+                if message.get('role') == 'tool' and isinstance(content, str) and len(content) > 2048:
+                    excerpt = content[:1400] + '\n[Tool output shortened to fit the model context.]\n' + content[-600:]
+                    message = {**message, 'content': excerpt}
+                messages.append(message)
+            if messages != body['messages']:
+                body = {**body, 'messages': messages}
+                count = measure(body)
+        if count >= maximum - 128:
+            raise ValueError(f'Nanbeige Native needs {count:,} prompt tokens within its {maximum:,}-token context. '
+                             'Reduce the custom instructions or enabled tools, or choose a model with a larger window.')
+        output = maximum - count - 32
+        body = {**body, 'max_tokens': min(int(body.get('max_completion_tokens') or body.get('max_tokens') or output), output)}
+        body.pop('max_completion_tokens', None)
+        if maximum <= 8192 and body.get('tools') and body.get('tool_choice') != 'none':
+            # Leave room for the answer or a complete tool call even at the highest reasoning effort.
+            cap = min(512, body['max_tokens'] // 4)
+            requested = body.get('reasoning_budget_tokens')
+            body['reasoning_budget_tokens'] = min(requested, cap) if isinstance(requested, int) and requested >= 0 else cap
+            if isinstance(body.get('reasoning_min_tokens'), int):
+                body['reasoning_min_tokens'] = min(body['reasoning_min_tokens'], body['reasoning_budget_tokens'])
+        return body
+
     def chat(self, entry, payload):
+        with self._state_lock:
+            selected = self._context if self._context and self._context['modelId'] == entry['id'] else None
+        if selected:
+            messages = payload['messages']
+            conversation = selected['conversationId']
+            if entry.get('operatingMode') == 'native' and not payload.get('tools') and native_checkpoint_request(messages):
+                content = native_checkpoint(messages[:-1], conversation)
+                result = {'id': 'chatcmpl-' + uuid.uuid4().hex, 'object': 'chat.completion',
+                          'created': int(time.time()), 'model': entry['id'],
+                          'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': content},
+                                       'finish_reason': 'stop'}]}
+                if not payload.get('stream'):
+                    return json.dumps(result, ensure_ascii=False).encode('utf-8'), 'application/json'
+
+                def checkpoint_stream():
+                    choice = result['choices'][0]
+                    yield b'data: ' + json.dumps({**result, 'object': 'chat.completion.chunk',
+                        'choices': [{'index': 0, 'delta': choice['message'], 'finish_reason': None}]},
+                        ensure_ascii=False).encode('utf-8') + b'\n\n'
+                    yield b'data: ' + json.dumps({**result, 'object': 'chat.completion.chunk',
+                        'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}]}).encode('utf-8') + b'\n\n'
+                    yield b'data: [DONE]\n\n'
+
+                return checkpoint_stream(), 'text/event-stream'
+            payload = {**payload, 'messages': restore_native_checkpoint(messages, conversation)}
         automatic = automatic_memory_request(payload)
         active = self._active
         if not automatic and (not active or active['id'] != entry['id'] or active.get('mode','echo')!=entry.get('operatingMode','echo') or any(child.poll() is not None for child in self._children)):
@@ -862,16 +1180,35 @@ class RuntimeManager:
                 return self._capture_memory(active, payload, active.get('conversationId') or conversation)
             active['conversationId'] = conversation
             body = {**payload, 'conversation_id': conversation}
+            nanbeige = entry['id'] in NANBEIGE_EXTREME_IDS
+            if nanbeige and body.get('tools') and body.get('tool_choice') != 'none':
+                guidance = (
+                    'Check the tools declared for this turn before assuming you cannot act. '
+                    'When asked to build something, use the workspace tools to create and test it. '
+                    'If a step is blocked, complete the feasible work and describe the specific blocker.')
+                if active.get('mode') == 'native' and active['proof']['contextTokens'] <= 8192:
+                    guidance += (' Use workspace-relative paths where supported. Keep each tool call short and complete. '
+                                 'Write larger files in several tool calls, keeping each call under about 1,000 tokens.')
+                body['messages'] = [{'role': 'system', 'content': guidance}, *body['messages']]
             if entry.get('id')=='hf-0a1ab2972368aa19f3cb9a62':
                 from hf_continuum import adapt
                 body,continuum_reply=adapt(self.root,active,body)
                 if continuum_reply is not None:
                     return continuum_reply
             if active.get('mode')=='native':
+                if nanbeige:
+                    body = system_prefix(body)
+                    body.setdefault('reasoning_format', 'deepseek')
                 active['usage']={}
                 for field in list(body):
                     if field.startswith('echo_'):body.pop(field,None)
                 maximum=active['proof']['contextTokens']
+                if nanbeige:
+                    retry_without_thinking = active.pop('nanbeigeToolRetry', None) == conversation and body.get('tools')
+                    if retry_without_thinking:
+                        body['chat_template_kwargs'] = {**(body.get('chat_template_kwargs') or {}), 'enable_thinking': False}
+                        body['reasoning_budget_tokens'] = 0
+                    body = self._fit_nanbeige_native(body, active, maximum)
                 if body.get('max_tokens') is not None:body['max_tokens']=max(1,min(int(body['max_tokens']),maximum-1))
                 if body.get('stream'):body['stream_options']={**(body.get('stream_options') or {}),'include_usage':True}
             headers = {'X-Echo-Conversation': conversation}
@@ -880,6 +1217,7 @@ class RuntimeManager:
             response=self._request(active['url'] + '/v1/chat/completions', body, active['key'], timeout=600, extra=headers)
             if payload.get('stream'):
                 def chunks():
+                    cleaned = NanbeigeStream() if nanbeige and active.get('mode') == 'native' else None
                     try:
                         with response:
                             total=0
@@ -893,8 +1231,11 @@ class RuntimeManager:
                                         usage=json.loads(chunk[5:].strip()).get('usage')
                                         if isinstance(usage,dict):active['usage']=usage
                                     except (ValueError,AttributeError):pass
-                                yield chunk
+                                yield cleaned.line(chunk) if cleaned else chunk
                     finally:
+                        if (cleaned and cleaned.finish_reason == 'length' and not cleaned.answering and
+                                not cleaned.tool_call and body.get('tools') and not retry_without_thinking):
+                            active['nanbeigeToolRetry'] = conversation
                         self._generation.release()
                 result=chunks()
                 release=False
@@ -904,7 +1245,18 @@ class RuntimeManager:
                 if len(data) > 64 * 1024 * 1024:
                     raise RuntimeError('The local response exceeded the bounded response buffer')
                 if active.get('mode')=='native':
-                    try:active['usage']=json.loads(data).get('usage',{})
+                    try:
+                        result = json.loads(data)
+                        active['usage'] = result.get('usage', {})
+                        if nanbeige:
+                            for choice in result.get('choices') or []:
+                                message = choice.get('message') or {}
+                                split = nanbeige_split(message.get('content') or '')
+                                if split is not None:
+                                    reasoning, message['content'] = split
+                                    if reasoning and not message.get('reasoning_content'):
+                                        message['reasoning_content'] = reasoning
+                            data = json.dumps(result, ensure_ascii=False).encode('utf-8')
                     except (ValueError,AttributeError):pass
                 return data, response.headers.get('Content-Type', 'application/json')
         finally:
