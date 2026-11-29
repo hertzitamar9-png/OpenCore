@@ -66,7 +66,7 @@ async function $hubRefresh(force=false) {
     const changed=old!==$hubState.catalog;
     if(changed&&$hubNativeLibrary)window.dispatchEvent(new CustomEvent('opencore-model-library-changed',{detail:$hubAugment($hubNativeLibrary)}));
     for(const entry of value.catalog||[]){
-      if(entry.status==='installed'&&(entry.category||entry.libraryCategory||'text')==='text'&&entry.providerId)
+      if((entry.status==='installed'||entry.runtimeReady)&&(entry.category||entry.libraryCategory||'text')==='text'&&entry.providerId)
         void $hubSyncProvider(entry).catch(()=>{});
     }
     return $hubState;
