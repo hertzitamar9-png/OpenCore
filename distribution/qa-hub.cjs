@@ -57,20 +57,21 @@ await page.locator('.model-install-progress').first().getByRole('button',{name:'
 // Wait for authoritative admission to release the control, not just its label.
 await (await page.getByRole('button',{name:'Install',exact:true}).elementHandle()).waitForElementState('enabled');
 record('pause reaches service and releases the same install lock',await page.getByRole('button',{name:'Install',exact:true}).isEnabled()&&await page.evaluate(()=>fixture.calls.some(c=>c.route==='/pause')));
-await page.evaluate(()=>{fixture.catalog[0].status='installed';fixture.progress=null;});await page.getByRole('button',{name:'Prepare runtime',exact:true}).waitFor();
-await page.getByRole('button',{name:'Prepare runtime',exact:true}).click();await page.waitForTimeout(1300);record('runtime preparation uses indeterminate shared progress',await page.locator('.model-install-progress').first().locator('progress').getAttribute('value')===null);
+await page.evaluate(()=>{fixture.catalog[0].status='installed';fixture.progress=null;});
+await page.getByRole('button',{name:'Prepare and use Native',exact:true}).click();record('runtime preparation uses indeterminate shared progress',await page.locator('.model-install-progress').first().locator('progress').getAttribute('value')===null);
 await page.evaluate(()=>{fixture.catalog[0].runtimeReady=true;fixture.catalog[0].runtimePreparation={contextTokens:8192,runtimeReady:true,operatingMode:'native'};fixture.progress={...fixture.progress,status:'ready',stage:'ready'};});
-await page.getByRole('button',{name:'Use model',exact:true}).waitFor();await page.getByRole('button',{name:'Use model',exact:true}).click();
 await page.waitForFunction(()=>window.selected===fixtureProfile(fixture.catalog[0].id));
 record('Use model registers and selects an actual native chat profile',await page.evaluate(()=>window.selected===fixtureProfile(fixture.catalog[0].id)&&fixture.calls.some(c=>c.command==='api_provider_model'&&c.args.model===fixture.catalog[0].id)));
 await page.getByLabel('Hugging Face access token',{exact:true}).fill('hf_fake_fixture_token');await page.getByRole('button',{name:'Save token',exact:true}).click();await page.getByRole('region',{name:'Hugging Face access',exact:true}).getByText('Access token saved',{exact:true}).waitFor();
 record('token save clears password field and returns status only',await page.getByLabel('Hugging Face access token',{exact:true}).inputValue()===''&&!await page.locator('body').innerText().then(t=>t.includes('hf_fake_fixture_token')));
 await page.getByRole('button',{name:'Remove token',exact:true}).click();await page.getByRole('region',{name:'Hugging Face access',exact:true}).getByText('No token saved',{exact:true}).waitFor();record('token removal is independent from public catalog',await page.getByRole('article').count()===1);
-await page.evaluate(()=>{fixture.catalog=[{...fixture.variants[0],id:'hf-'+'8'.repeat(24),familyId:'echo-vision-fixture',familyLabel:'Echo Vision fixture',category:'text',libraryCategory:'omni',memoryMode:'echo',operatingMode:'echo',status:'installed',runtimeReady:true,profileId:null,providerId:null}];fixture.progress=null;});
+await page.evaluate(()=>{fixture.catalog=[{...fixture.variants[0],id:'hf-'+'8'.repeat(24),familyId:'echo-vision-fixture',familyLabel:'Echo Vision fixture',category:'text',libraryCategory:'omni',memoryMode:'echo',operatingMode:'echo',status:'installed',runtimeReady:false,profileId:null,providerId:null}];fixture.progress=null;});
 const echoCard=page.getByRole('article',{name:'Echo Vision fixture'});await echoCard.waitFor();
 const pending=await page.evaluate(async()=>{const {TestAugment}=await import('/assets/App-kNA9sRUP.js');return TestAugment({models:[]}).models.find(m=>m.id==='hf-'+'8'.repeat(24));});
-record('a ready imported text model waits for a real chat profile rather than exposing an invalid model id',pending.memoryMode==='echo'&&!pending.selectable);
-await echoCard.getByRole('button',{name:'Use model',exact:true}).click();
+record('an imported text model waits for verification and a real chat profile',pending.memoryMode==='echo'&&!pending.selectable);
+await echoCard.getByRole('button',{name:'Prepare and use ECHO',exact:true}).click();
+await page.waitForFunction(()=>fixture.progress?.id==='hf-'+'8'.repeat(24));
+await page.evaluate(()=>{fixture.catalog[0].runtimeReady=true;fixture.catalog[0].runtimePreparation={contextTokens:8192,runtimeReady:true,operatingMode:'echo'};fixture.progress={...fixture.progress,status:'ready',stage:'ready'};});
 await page.waitForFunction(()=>window.selected&&globalThis.__opencoreHubEchoProfiles?.has(window.selected));
 const echoSelection=await page.evaluate(async()=>{const {TestAugment,TestProfile,TestProfiles}=await import('/assets/App-kNA9sRUP.js');const model=TestAugment({models:[]}).models.find(m=>m.id==='hf-'+'8'.repeat(24)),profile=TestProfile(model);const options=TestProfiles([profile,{id:window.selected,label:'provider fixture'}],window.selected);return {memoryMode:model.memoryMode,category:model.category,selectable:model.selectable,pickerId:profile.id,selected:window.selected,pickerMatches:options.filter(item=>item.id===window.selected).length};});
 record('a multimodal text model keeps its category and selects its registered ECHO chat profile',echoSelection.memoryMode==='echo'&&echoSelection.category==='omni'&&echoSelection.selectable&&echoSelection.pickerId===echoSelection.selected&&echoSelection.pickerMatches===1);

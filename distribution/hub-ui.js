@@ -3,7 +3,7 @@ const $hubListeners = new Set();
 let $hubDescriptor = null, $hubConnecting = null, $hubStatusPending = null, $hubStatusAt = 0, $hubNativeLibrary=null,$connectorProfilesPending=null;
 let $hubState = {catalog: [], progress: null, available: false, loaded: false, error: '', tokenConfigured: false};
 let $hubTimer = null;
-const $hubProviderSync=new Set();
+const $hubProviderSync=new Map();
 function $hubContext(entry){const mode=entry.operatingMode||'echo';return Math.min(entry.runtimePreparation?.contextTokens||entry.operatingModes?.find(item=>item.id===mode)?.contextTokens||entry.contextTokens||32768,mode==='native'?1048576:32768);}
 function $hubTitle(entry){
   return [entry.familyLabel||entry.repository?.split('/').at(-1)||entry.name||'Local model',
@@ -27,7 +27,7 @@ async function $hubConnect() {
   if (!$hubConnecting) $hubConnecting = window.__TAURI_INTERNALS__.invoke('runtime_setup_probe', {}).then(inventory => {
     const descriptor = inventory?.hubBridge;
     if (!descriptor?.available || !/^http:\/\/127\.0\.0\.1:\d+$/.test(descriptor.url) || !descriptor.secret) throw new Error(descriptor?.reason || 'The managed Hugging Face service could not start.');
-    $hubDescriptor = descriptor; $hubPublish({available:true, error:''}); return descriptor;
+    $hubDescriptor = descriptor; $hubProviderSync.clear(); $hubPublish({available:true, error:''}); return descriptor;
   }).catch(error => { $hubPublish({available:false, loaded:true, error:String(error)}); throw error; }).finally(() => {$hubConnecting=null;});
   return $hubConnecting;
 }
@@ -39,7 +39,11 @@ async function $hubRequest(path, body, method, retried=false) {
       headers:{'Content-Type':'application/json', [descriptor.authHeader || 'X-OpenCore-Hub-Secret']:descriptor.secret,
         ...(path==='/status'&&/^[a-f0-9]{64}$/.test($hubState.catalogRevision||'')?{'X-OpenCore-Catalog-Revision':$hubState.catalogRevision}:{})},
       ...(body===undefined?{}:{body:JSON.stringify(body)}), signal:controller.signal});
-    if(response.status===401||response.status===403){$hubDescriptor=null;$hubStatusAt=0;}
+    if(response.status===401||response.status===403){
+      if($hubDescriptor===descriptor)$hubDescriptor=null;
+      $hubStatusAt=0;
+      if(body===undefined&&(!method||method==='GET')&&!retried)return $hubRequest(path,body,method,true);
+    }
     const value = await response.json();
     if (!response.ok) throw new Error(value.error?.message || value.error || 'The Hugging Face operation failed.');
     return value;
@@ -62,11 +66,8 @@ async function $hubRefresh(force=false) {
     const changed=old!==$hubState.catalog;
     if(changed&&$hubNativeLibrary)window.dispatchEvent(new CustomEvent('opencore-model-library-changed',{detail:$hubAugment($hubNativeLibrary)}));
     for(const entry of value.catalog||[]){
-      const key=$hubDescriptor.url+'/'+entry.id;
-      if(entry.runtimeReady&&(entry.category||entry.libraryCategory||'text')==='text'&&entry.providerId&&!$hubProviderSync.has(key)){
-        $hubProviderSync.add(key);
-        setTimeout(()=>void $hubRegister(entry).catch(()=>{$hubProviderSync.delete(key);}),0);
-      }
+      if(entry.status==='installed'&&(entry.category||entry.libraryCategory||'text')==='text'&&entry.providerId)
+        void $hubSyncProvider(entry).catch(()=>{});
     }
     return $hubState;
   }).catch(error=>{$hubPublish({error:String(error),loaded:true});throw error;}).finally(()=>{$hubStatusPending=null;});
@@ -163,6 +164,17 @@ async function $hubRegister(entry) {
   await $hubRequest('/catalog/profile',{id:entry.id,providerId:provider.id,profileId:profile.profileId});
   window.dispatchEvent(new CustomEvent(sc,{detail:{action:'saved',provider}}));
   await $hubRefresh(true);return profile.profileId;
+}
+
+async function $hubSyncProvider(entry){
+  const descriptor=await $hubConnect();
+  const key=JSON.stringify([descriptor.url,entry.id,entry.providerId,entry.operatingMode,$hubContext(entry)]);
+  let pending=$hubProviderSync.get(key);
+  if(!pending){
+    pending=$hubRegister(entry).catch(error=>{if($hubProviderSync.get(key)===pending)$hubProviderSync.delete(key);throw error;});
+    $hubProviderSync.set(key,pending);
+  }
+  return pending;
 }
 
 const $legacyDory=/^dory-4b(?:-[a-z0-9_]+)?(?:-mode-native)?$/i;
@@ -323,8 +335,17 @@ async function $hubInvoke(command,args,run) {
   if(command==='stop_runtime'&&$hubDescriptor){await $hubRequest('/stop',{});return run();}
   if(command==='send_chat_message'&&($hubDescriptor||String(original||'').startsWith('api:'))){
     if(!$hubState.loaded)await $hubRefresh().catch(()=>{});
-    const request=args.request||{},entry=$hubState.catalog.find(e=>e.profileId===(globalThis.__opencoreHubSelectedProfile||resolved));
-    if(entry){const requestId=request.submissionId||crypto.randomUUID();await $hubRequest('/context',{modelId:entry.id,conversationId:request.conversationId,requestId});
+    const request=args.request||{},selected=globalThis.__opencoreHubSelectedProfile||resolved;
+    let entry=$hubState.catalog.find(e=>e.profileId===selected);
+    if(entry){
+      await $hubRefresh(true);
+      entry=$hubState.catalog.find(value=>value.id===entry.id);
+      if(!entry||entry.status!=='installed')throw Error('The selected local model is no longer installed.');
+      const currentProfile=await $hubSyncProvider(entry);
+      if(currentProfile!==selected){
+        await nativeSelectHubProfile(currentProfile);
+      }
+      const requestId=request.submissionId||crypto.randomUUID();await $hubRequest('/context',{modelId:entry.id,conversationId:request.conversationId,requestId});
       try{return await run();}finally{await $hubRequest('/context/release',{requestId}).catch(()=>{});}}
   }
   if(command==='select_profile'||command==='start_profile'){
@@ -340,6 +361,11 @@ async function $hubInvoke(command,args,run) {
     return result;
   }
   return run();
+}
+async function nativeSelectHubProfile(profile){
+  await window.__TAURI_INTERNALS__.invoke('select_profile',{profile});
+  globalThis.__opencoreHubSelectedProfile=profile;
+  window.dispatchEvent(new CustomEvent('opencore-profile-resolved',{detail:profile}));
 }
 const $hubSearchCache=new Map();
 function $HubBrowser({onChanged,onNotice}) {
@@ -725,7 +751,22 @@ function $HubCard({group,disabled,onSelect,onNotice,onChanged,onNativeRemove,sel
   async function start(){setError('');try{await Ue('install_model',{id:entry.id});}catch(e){setError(String(e));}}
   async function changeRuntime(preference){setBusy(true);setError('');try{await $hubRequest('/runtime/backend',{id:entry.id,runtimePreference:preference});await $hubRefresh(true);onNotice?.(entry.status==='installed'?'Runtime choice saved. Prepare the runtime to use this downloaded model.':'Runtime choice saved for this download.');}catch(e){setError(String(e));}finally{setBusy(false);}}
   async function prepare(){setError('');try{await globalThis.__opencoreModelModes?.ensure(rawEntry);await Ue(entry.nativeProfile?'install_model':'hub_prepare_model',{id:entry.id});}catch(e){setError(String(e));}}
-  async function use(){setBusy(true);setError('');try{if(await $phononSpeech.select(entry)){onNotice?.('Phonon 2.5 is ready for the chat microphone.');return;}const prepared=await globalThis.__opencoreModelModes?.ensure(rawEntry)||entry;const profile=entry.nativeProfile?await globalThis.__opencoreModelModes?.activate(entry.id,globalThis.__opencoreModelModes.mode(entry))||entry.id:prepared.profileId||await $hubRegister(prepared);await onSelect(profile);await onChanged?.();}catch(e){setError(String(e));}finally{setBusy(false);}}
+  const canPrepareChatMode=!entry.nativeProfile&&entry.supportsTextGeneration&&entry.runtime?.adapter;
+  async function use(){
+    setBusy(true);setError('');
+    try{
+      if(await $phononSpeech.select(entry)){onNotice?.('Phonon 2.5 is ready for the chat microphone.');return;}
+      let prepared=await globalThis.__opencoreModelModes?.ensure(rawEntry)||entry;
+      if(canPrepareChatMode&&!prepared.runtimeReady){
+        await $hubLoad(prepared);
+        prepared=$hubState.catalog.find(value=>value.id===entry.id);
+        if(!prepared?.runtimeReady)throw Error('The selected operating mode did not finish verification.');
+      }
+      const profile=entry.nativeProfile?await globalThis.__opencoreModelModes?.activate(entry.id,globalThis.__opencoreModelModes.mode(entry))||entry.id:
+        canPrepareChatMode?await $hubSyncProvider(prepared):prepared.profileId||await $hubRegister(prepared);
+      await onSelect(profile);await onChanged?.();
+    }catch(e){setError(String(e));}finally{setBusy(false);}
+  }
   async function askRemove(){
     setError('');
     const native=entry.installReceipt?.nativeProfileId;
@@ -791,7 +832,8 @@ function $HubCard({group,disabled,onSelect,onNotice,onChanged,onNativeRemove,sel
       entry.specialistReady?h('button',{disabled:locked,onClick:()=>setOCROpen(v=>!v)},ocrOpen?'Close OCR':'Use OCR'):
       entry.category==='image'&&(entry.format==='diffusers'||['iris-sdcpp-v1','tessera-small-v1'].includes(entry.imageRuntime))?h('button',{disabled:locked,onClick:()=>{globalThis.__opencoreRequestedImageModel=entry.id;window.dispatchEvent(new CustomEvent('opencore-open-studio',{detail:'image'}));}},'Generate images'):
       entry.ttsRuntime&&entry.runtimeReady?h('button',{disabled:locked,onClick:()=>setOCROpen(v=>!v)},ocrOpen?'Close voice studio':'Open voice studio'):
-      entry.runtimeReady?h('button',{disabled:locked,onClick:use},busy?'Connecting…':entry.category==='speech'?entry.speechSelected?'Dictation selected':'Use for dictation':selectedProfile===entry.profileId?'Selected':'Use model'):
+      entry.runtimeReady||canPrepareChatMode?h('button',{disabled:locked,onClick:use},busy?'Connecting…':entry.category==='speech'?entry.speechSelected?'Dictation selected':'Use for dictation':
+        !entry.runtimeReady?'Prepare and use '+(entry.operatingMode==='echo'?'ECHO':'Native'):selectedProfile===entry.profileId?'Selected':'Use model'):
       h('button',{disabled:locked||!(entry.runtime?.adapter||entry.specialist==='ocr'),onClick:prepare},active?'Preparing…':entry.specialist==='ocr'?'Prepare OCR':'Prepare runtime'),
       entry.runtimeReady&&selectedProfile&&selectedProfile===entry.profileId?
         h(globalThis.__opencoreModelRuntimeButton,{profile:selectedProfile,disabled:locked,onNotice}):null,

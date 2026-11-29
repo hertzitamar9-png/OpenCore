@@ -121,7 +121,8 @@ export function installModelModes(React, catalog, service) {
     const [,refresh]=React.useState(0);
     React.useEffect(()=>{const update=()=>refresh(value=>value+1);listeners.add(update);return()=>listeners.delete(update);},[]);
     const generative=!!(meta?.supportsTextGeneration||text(model)),choices=availability(model);
-    const cap=generative?context(model,selected):null,target=selected==='native'?1048576:32768;
+    const cap=generative?context(model,selected):null;
+    const target=positive(meta?.operatingModes?.find(item=>item.id===selected)?.targetContextTokens)||(selected==='native'?1048576:32768);
     async function change(next){
       if(busy)return;setBusy(true);setError('');
       try{
@@ -136,8 +137,8 @@ export function installModelModes(React, catalog, service) {
     return h('section',{className:'model-operating-modes','aria-label':'Operating mode',style:{margin:'12px 0'}},
       h('label',{className:'model-quantization-picker'},'Operating mode',h('select',{'aria-label':'Operating mode',value:selected,disabled:disabled||busy||!initialized,onChange:event=>change(event.target.value)},
         ...choices.map(item=>h('option',{key:item.id,value:item.id,disabled:!item.supported},(item.id==='native'?'Regular (Native)':'ECHO')+(item.supported?'':' · unavailable'))))),
-      generative?h('small',{style:{display:'block',color:'var(--theme-muted)'}},(selected==='echo'?'ECHO keeps archived history beyond the active window. ':'Regular mode uses the model context directly. ')+
-        (cap?'Supported window: '+cap.toLocaleString()+' tokens'+(cap<target?' · below the '+target.toLocaleString()+' target.':'.'):'The supported context window is unknown.')+' The loaded window also depends on available memory.'+
+      generative?h('small',{style:{display:'block',color:'var(--theme-muted)'}},(selected==='echo'?'ECHO keeps the full chat and retrieves earlier details as needed. ':'Regular mode uses the model context directly. ')+
+        (cap?(selected==='echo'?'Active window: ':'Supported window: ')+cap.toLocaleString()+' tokens'+(cap<target?' · below the '+target.toLocaleString()+' target.':'.'):'The supported context window is unknown.')+' The loaded window also depends on available memory.'+
         (choices.find(item=>item.id===selected)?.supported===false?' '+choices.find(item=>item.id===selected).reason:'')):
         h('small',{style:{display:'block',color:'var(--theme-muted)'}},selected==='echo'&&choices.find(item=>item.id==='echo')?.scope==='tool'?'ECHO lets your chat agent run this model through its native pipeline tools.':'Regular mode uses this model’s own pipeline.'),
       ...choices.filter(item=>!item.supported).map(item=>h('small',{key:item.id,'data-mode-unavailable':item.id,style:{display:'block',color:'var(--theme-muted)'}},(item.id==='native'?'Regular: ':'ECHO: ')+item.reason)),
