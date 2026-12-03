@@ -31,7 +31,7 @@ export function installModelModes(React, catalog, service) {
   const storageKey=model=>'opencore.model-mode.'+(model.familyId||model.modeFamilyKey||keyFor(policy(model)||model));
   const mode=model=>{
     try{const saved=localStorage.getItem(storageKey(model));if(saved==='native'||saved==='echo')return saved;}catch{}
-    return model.operatingMode||(text(policy(model)||model)?'echo':'native');
+    return model.operatingMode||(keyFor(policy(model)||model)==='memonce-qwen35-4b-10m-experimental'?'native':(text(policy(model)||model)?'echo':'native'));
   };
   const context=(model,selected=mode(model))=>{
     const item=(policy(model)?.operatingModes||[]).find(item=>item.id===selected);
@@ -92,7 +92,9 @@ export function installModelModes(React, catalog, service) {
     const meta=byProfile.get(id);
     if(!meta?.modeProfiles)return id;
     await idle();
-    const selected=chosenMode||Object.entries(meta.modeProfiles).find(([,profile])=>profile===id)?.[0]||mode(meta),result=await service.request('/runtime/native-profile',{id:meta.id,operatingMode:selected});
+    const selected=chosenMode||Object.entries(meta.modeProfiles).find(([,profile])=>profile===id)?.[0]||mode(meta);
+    if(keyFor(meta)==='memonce-qwen35-4b-10m-experimental')return meta.modeProfiles[selected];
+    const result=await service.request('/runtime/native-profile',{id:meta.id,operatingMode:selected});
     return result.profileId;
   }
   function profileInfo(id){
@@ -105,7 +107,7 @@ export function installModelModes(React, catalog, service) {
   async function before(command,args){
     if(command==='send_chat_message'&&args.request){
       const snapshot=await service.invoke('get_snapshot',{}),info=profileInfo(snapshot?.runtime?.profile);
-      if(info?.mode==='native'&&info.contextTokens&&[undefined,27852,200000].includes(args.request.compactAtTokens))args.request.compactAtTokens=Math.floor(info.contextTokens*.85);
+      if(info?.mode==='native'&&info.contextTokens&&!String(snapshot?.runtime?.profile).startsWith('memonce-qwen35-4b-10m-experimental')&&[undefined,27852,200000].includes(args.request.compactAtTokens))args.request.compactAtTokens=Math.floor(info.contextTokens*.85);
     }
     // Activation can write receipts. Removal must use the profile and files
     // from its read-only review without changing either on confirmation.

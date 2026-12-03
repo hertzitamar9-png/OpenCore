@@ -1,0 +1,75 @@
+name: Build MemOnce Windows preview
+on:
+  push:
+    branches: [experimental/memonce-ram-10m]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: memonce-windows-preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: memonce-preview-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Check runtime source
+        run: python -m py_compile integrations/memonce/server.py integrations/memonce/smoke.py integrations/memonce/check_modes.py
+      - name: Prepare desktop focus guard
+        shell: pwsh
+        run: ./scripts/build-desktop-focus-guard.ps1
+      - name: Install dependencies
+        run: npm ci
+      - name: Compile fresh native desktop installer
+        shell: pwsh
+        run: |
+          $config = Join-Path $env:RUNNER_TEMP 'memonce-preview.json'
+          '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -Encoding utf8 $config
+          npx tauri build --bundles nsis --config $config
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Stage candidate installer
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter *.exe -File)
+          if ($installers.Count -ne 1) { throw 'Expected exactly one fresh Windows installer' }
+          New-Item -ItemType Directory -Force preview | Out-Null
+          Copy-Item $installers[0].FullName preview/OpenCore-MemOnce-Preview-Setup.exe
+          $hash = (Get-FileHash preview/OpenCore-MemOnce-Preview-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  OpenCore-MemOnce-Preview-Setup.exe" | Set-Content preview/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencore-memonce-preview
+          path: preview/
+      - name: Publish only as an explicit experimental prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "memonce-preview-${{ github.sha }}".Substring(0,24)
+          gh release create $tag preview/OpenCore-MemOnce-Preview-Setup.exe preview/SHA256SUMS.txt --target "${{ github.sha }}" --prerelease --title "OpenCore MemOnce Windows Preview" --notes "Fresh source-built experimental installer (not a signed automatic update). Native compacting is default for MemOnce; ECHO is optional. Local small GPU recall tests passed; 10M capacity, complete app flows, tool calling and long-input reliability remain experimental. Runtime setup is required. Use only as a manual preview."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

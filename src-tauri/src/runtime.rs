@@ -30,7 +30,7 @@ const NANBEIGE_BF16_FILE: &str = "Nanbeige_Nanbeige4.2-3B-bf16.gguf";
 const LFM_DEFAULT_PORT: u16 = 8850;
 const LFM_FILE: &str = "LFM2.5-2.6B-Q3.8-TBrilliance-NEO-MAX-Q8_0.gguf";
 pub fn supported_profile(profile: &str) -> bool {
-    matches!(profile, "memonce-qwen35-4b-10m-experimental" | "echo" | "echo-native" | "native1m" | "native1m-native" | "unsloth-echo" | "doucode" | "doucode-native" |
+    matches!(profile, "memonce-qwen35-4b-10m-experimental" | "memonce-qwen35-4b-10m-experimental-echo" | "echo" | "echo-native" | "native1m" | "native1m-native" | "unsloth-echo" | "doucode" | "doucode-native" |
         "nanbeige-bf16" | "nanbeige-bf16-echo" |
         "dualcore-kv" | "dualcore-echo" | "fusioncore-kv" | "fusioncore-echo") || crate::model_catalog::gguf_model(profile).is_some()
 }
@@ -743,7 +743,7 @@ impl RuntimeManager {
             return Ok(self.snapshot_locked(&mut inner));
         }
 
-        if profile == "memonce-qwen35-4b-10m-experimental" {
+        if matches!(profile, "memonce-qwen35-4b-10m-experimental" | "memonce-qwen35-4b-10m-experimental-echo") {
             drop(inner);
             return self.start_memonce(profile, generation);
         }
@@ -889,6 +889,7 @@ impl RuntimeManager {
             .arg("--no-console")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if self.profile() == "memonce-qwen35-4b-10m-experimental-echo" { command.arg("--no-model-search"); }
         if let Some(size) = context_size {
             command.args(["--context-size", &size.to_string()]);
         }
@@ -969,6 +970,10 @@ impl RuntimeManager {
         Self::pipe_logs(self.store.clone(),"memonce",&mut child);
         {let mut inner=self.inner.lock().map_err(|e|e.to_string())?;inner.model=Some(child);inner.model_job=Some(job);inner.loading_phase="Loading MemOnce Qwen".into();inner.loading_step=1;}
         if let Err(e)=self.wait_ready(self.backend_port,"/health","MemOnce",RuntimeChild::Model,generation){return self.fail_start(profile,e);}
+        if echo_profile(profile) {
+            if let Err(e)=self.start_echo(&format!("http://127.0.0.1:{}",self.backend_port),Some(32_768)){return self.fail_start(profile,e);}
+            if let Err(e)=self.wait_ready(self.echo_port,"/v1/models","ECHO",RuntimeChild::Echo,generation){return self.fail_start(profile,e);}
+        }
         let mut inner=self.inner.lock().map_err(|e|e.to_string())?;
         inner.status="running".into();inner.loading_phase="Ready".into();inner.loading_step=3;
         inner.load_duration_ms=inner.loading_started.take().map(|start|start.elapsed().as_millis() as u64);
@@ -1110,7 +1115,7 @@ impl RuntimeManager {
                 inner.error = Some(format!("ECHO exited with {status}"));
             }
         }
-        let (attention_kv_location, attention_kv_type) = if inner.status == "running" && inner.profile == "memonce-qwen35-4b-10m-experimental" {
+        let (attention_kv_location, attention_kv_type) = if inner.status == "running" && matches!(inner.profile.as_str(), "memonce-qwen35-4b-10m-experimental" | "memonce-qwen35-4b-10m-experimental-echo") {
             ("GPU active / system RAM history".to_string(), "BF16 compressed memory".to_string())
         } else if inner.status != "running" {
             ("not loaded".to_string(), "none".to_string())
@@ -1167,6 +1172,7 @@ impl RuntimeManager {
             archive_path: self.install_root.join("echo").join("archives").display().to_string(),
             context_size: match selected_profile {
                 "memonce-qwen35-4b-10m-experimental" => 10_000_000,
+                "memonce-qwen35-4b-10m-experimental-echo" => 32_768,
                 "native1m" | "native1m-native" => 1_000_000,
                 "doucode" | "doucode-native" => DOUCODE_MODEL_CONTEXT,
                 "nanbeige-bf16" | "nanbeige-bf16-echo" => 262_144,

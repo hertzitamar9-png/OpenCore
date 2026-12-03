@@ -64,6 +64,14 @@ class Engine:
         # Older turns are encoded once; a changed prefix resets the RAM session.
         history = [dict(role="user", content=("Assistant said: " + m["content"] if m["role"] == "assistant" else m["content"])) for m in messages[:-1]]
         query = messages[-1]["content"]
+        # Preserve current system/developer instructions in the active question.
+        instructions = "\n".join(m["content"] for m in messages[:-1] if m["role"] in ("system","developer"))
+        if instructions:
+            query = "Instructions:\n"+instructions+"\n\nUser request:\n"+query
+        recent = "\n".join(m["role"]+": "+m["content"] for m in messages[:-1][-4:] if m["role"] not in ("system","developer"))
+        if recent:
+            recent = self.tok.decode(self.tok.encode(recent,add_special_tokens=False)[-768:])
+            query = "Recent conversation or compacted summary:\n"+recent+"\n\n"+query
         ids = self.tok.encode(query, add_special_tokens=False)
         if len(ids) > CAPACITY:
             raise ValueError("Input exceeds experimental 10M-token limit")
@@ -111,17 +119,28 @@ def serve(engine, port):
             if self.path == "/reset":
                 with engine.lock: engine.reset()
                 return self.reply({"status":"reset"})
-            if self.path != "/v1/chat/completions":
+            if self.path not in ("/v1/chat/completions","/tokenize","/detokenize","/apply-template"):
                 return self.reply({"error":"not found"},404)
             try:
                 n = int(self.headers.get("Content-Length","0"))
                 if not 0 < n <= 160*1024**2: raise ValueError("Invalid request size")
                 body = json.loads(self.rfile.read(n))
-                if body.get("tools"): raise ValueError("Tool calling is not implemented")
+                if self.path == "/tokenize":
+                    return self.reply({"tokens":engine.tok.encode(body.get("content",""),add_special_tokens=bool(body.get("add_special",False)))})
+                if self.path == "/detokenize":
+                    return self.reply({"content":engine.tok.decode(body.get("tokens",[]))})
+                if self.path == "/apply-template":
+                    return self.reply({"prompt":engine.tok.apply_chat_template(body["messages"],tokenize=False,add_generation_prompt=True,enable_thinking=False)})
+                if body.get("tools") and body.get("tool_choice") not in (None,"auto","none"):
+                    raise ValueError("Required tool calling is not implemented in this experimental text runtime")
+                # Optional tool schemas do not prevent ordinary chat; the runtime
+                # never manufactures a tool call or claims one has executed.
                 answer, info = engine.respond(body["messages"],max(1,min(2048,int(body.get("max_tokens") or body.get("max_completion_tokens") or 256))))
             except Exception as e:
                 return self.reply({"error":{"message":str(e),"type":"local_runtime_error"}},400)
             stamp = int(time.time())
+            usage = {"prompt_tokens":sum(len(engine.tok.encode(m["content"],add_special_tokens=False)) for m in body["messages"]),"completion_tokens":len(engine.tok.encode(answer,add_special_tokens=False))}
+            usage["total_tokens"]=usage["prompt_tokens"]+usage["completion_tokens"]
             if body.get("stream"):
                 self.send_response(200)
                 self.send_header("Content-Type","text/event-stream")
@@ -130,9 +149,11 @@ def serve(engine, port):
                 for delta, finish in [({"role":"assistant","content":answer},None),({},"stop")]:
                     obj={"id":"chatcmpl-local","object":"chat.completion.chunk","created":stamp,"model":MODEL,"choices":[{"index":0,"delta":delta,"finish_reason":finish}]}
                     self.wfile.write(("data: "+json.dumps(obj)+"\n\n").encode())
+                if body.get("stream_options",{}).get("include_usage"):
+                    self.wfile.write(("data: "+json.dumps({"id":"chatcmpl-local","object":"chat.completion.chunk","created":stamp,"model":MODEL,"choices":[],"usage":usage})+"\n\n").encode())
                 self.wfile.write(b"data: [DONE]\n\n")
                 return
-            self.reply({"id":"chatcmpl-local","object":"chat.completion","created":stamp,"model":MODEL,"choices":[{"index":0,"message":{"role":"assistant","content":answer},"finish_reason":"stop"}],"memonce":info})
+            self.reply({"id":"chatcmpl-local","object":"chat.completion","created":stamp,"model":MODEL,"choices":[{"index":0,"message":{"role":"assistant","content":answer},"finish_reason":"stop"}],"usage":usage,"memonce":info})
     ThreadingHTTPServer(("127.0.0.1",port),Handler).serve_forever()
 
 if __name__ == "__main__":
