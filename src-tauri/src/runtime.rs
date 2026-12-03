@@ -30,7 +30,7 @@ const NANBEIGE_BF16_FILE: &str = "Nanbeige_Nanbeige4.2-3B-bf16.gguf";
 const LFM_DEFAULT_PORT: u16 = 8850;
 const LFM_FILE: &str = "LFM2.5-2.6B-Q3.8-TBrilliance-NEO-MAX-Q8_0.gguf";
 pub fn supported_profile(profile: &str) -> bool {
-    matches!(profile, "echo" | "echo-native" | "native1m" | "native1m-native" | "unsloth-echo" | "doucode" | "doucode-native" |
+    matches!(profile, "memonce-qwen35-4b-10m-experimental" | "echo" | "echo-native" | "native1m" | "native1m-native" | "unsloth-echo" | "doucode" | "doucode-native" |
         "nanbeige-bf16" | "nanbeige-bf16-echo" |
         "dualcore-kv" | "dualcore-echo" | "fusioncore-kv" | "fusioncore-echo") || crate::model_catalog::gguf_model(profile).is_some()
 }
@@ -743,6 +743,10 @@ impl RuntimeManager {
             return Ok(self.snapshot_locked(&mut inner));
         }
 
+        if profile == "memonce-qwen35-4b-10m-experimental" {
+            drop(inner);
+            return self.start_memonce(profile, generation);
+        }
         if matches!(profile, "doucode" | "doucode-native") {
             drop(inner);
             return self.start_doucode(profile, generation);
@@ -950,6 +954,27 @@ impl RuntimeManager {
         Ok(self.snapshot_locked(&mut inner))
     }
 
+    fn start_memonce(&self, profile: &str, generation: u64) -> Result<RuntimeSnapshot,String> {
+        let root=crate::model_catalog::memonce_home().ok_or("MemOnce runtime directory not found")?;
+        let python=root.join(".venv/Scripts/python.exe");
+        let script=self.resource_root.iter().map(|p|p.join("memonce/server.py"))
+            .chain(std::iter::once(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../integrations/memonce/server.py")))
+            .find(|p|p.is_file()).ok_or("MemOnce runtime script not bundled")?;
+        if Self::port_open(self.backend_port) {return self.fail_start(profile,"Chat backend port is occupied".into());}
+        let mut command=self.command(&python);
+        command.arg("-u").arg(script).arg("--root").arg(root).arg("--port").arg(self.backend_port.to_string())
+            .stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child=command.spawn().map_err(|e|format!("Could not launch MemOnce: {e}"))?;
+        let job=match Self::own_child(&mut child){Ok(job)=>job,Err(e)=>{let _=child.kill();let _=child.wait();return self.fail_start(profile,e);}};
+        Self::pipe_logs(self.store.clone(),"memonce",&mut child);
+        {let mut inner=self.inner.lock().map_err(|e|e.to_string())?;inner.model=Some(child);inner.model_job=Some(job);inner.loading_phase="Loading MemOnce Qwen".into();inner.loading_step=1;}
+        if let Err(e)=self.wait_ready(self.backend_port,"/health","MemOnce",RuntimeChild::Model,generation){return self.fail_start(profile,e);}
+        let mut inner=self.inner.lock().map_err(|e|e.to_string())?;
+        inner.status="running".into();inner.loading_phase="Ready".into();inner.loading_step=3;
+        inner.load_duration_ms=inner.loading_started.take().map(|start|start.elapsed().as_millis() as u64);
+        Ok(self.snapshot_locked(&mut inner))
+    }
+
     fn start_catalog_gguf(&self, model:&crate::model_catalog::Model, generation:u64)->Result<RuntimeSnapshot,String> {
         let profile=model.id.as_str();
         let checkpoint=crate::model_catalog::runtime_model_path(&self.install_root,model)?;
@@ -1085,7 +1110,9 @@ impl RuntimeManager {
                 inner.error = Some(format!("ECHO exited with {status}"));
             }
         }
-        let (attention_kv_location, attention_kv_type) = if inner.status != "running" {
+        let (attention_kv_location, attention_kv_type) = if inner.status == "running" && inner.profile == "memonce-qwen35-4b-10m-experimental" {
+            ("GPU active / system RAM history".to_string(), "BF16 compressed memory".to_string())
+        } else if inner.status != "running" {
             ("not loaded".to_string(), "none".to_string())
         } else {
             match inner.profile.as_str() {
@@ -1139,6 +1166,7 @@ impl RuntimeManager {
             model_path,
             archive_path: self.install_root.join("echo").join("archives").display().to_string(),
             context_size: match selected_profile {
+                "memonce-qwen35-4b-10m-experimental" => 10_000_000,
                 "native1m" | "native1m-native" => 1_000_000,
                 "doucode" | "doucode-native" => DOUCODE_MODEL_CONTEXT,
                 "nanbeige-bf16" | "nanbeige-bf16-echo" => 262_144,

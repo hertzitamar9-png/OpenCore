@@ -44,6 +44,7 @@
       "icons/icon.ico"
     ],
     "resources": {
+      "../integrations/memonce/server.py": "memonce/server.py",
       "resources/runtime-setup/setup_manager.py": "runtime-setup/setup_manager.py",
       "resources/runtime-setup/managed_model_sources.py": "runtime-setup/managed_model_sources.py",
       "resources/model-runtime-sources/moss-comfy": "model-runtime-sources/moss-comfy",

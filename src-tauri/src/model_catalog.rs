@@ -219,7 +219,18 @@ fn verified_file(root: &Path, file: &Artifact) -> bool {
         std::fs::metadata(&path).map(|m| m.is_file() && m.len() == file.bytes).unwrap_or(false) &&
         modified(&path).ok() == Some(receipt.modified_nanos)
 }
+pub(crate) fn memonce_home() -> Option<PathBuf> {
+    std::env::var_os("OPENCORE_MEMONCE_HOME").map(PathBuf::from).or_else(||
+        std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Documents/MemOnce-Qwen")))
+}
+fn memonce_ready() -> bool {
+    memonce_home().is_some_and(|p| ["base/model.safetensors-00001-of-00002.safetensors",
+        "base/model.safetensors-00002-of-00002.safetensors","adapter/model.safetensors",
+        "source/eval/post-training/inference.py",".venv/Scripts/python.exe","runtime-verified.json"]
+        .iter().all(|f|p.join(f).is_file()))
+}
 fn source_downloaded(root: &Path, model: &Model, data: &Manifest) -> bool {
+    if model.id == "memonce-qwen35-4b-10m-experimental" { return memonce_ready(); }
     if !model.installable || model.artifacts.is_empty(){return false;}
     if model.id == "yue2" && crate::music_weights::registered(root) { return true; }
     if is_speech_model(&model.id) {
@@ -288,9 +299,10 @@ pub fn list(root: &Path) -> Result<Library, String> {
     let data = manifest()?;
     let models = data.models.iter().map(|m| -> Result<ModelInfo, String> {
         let files: Vec<_> = data.artifacts.iter().filter(|f| m.artifacts.contains(&f.id)).collect();
-        let external_managed = externally_managed_speech(root, &m.id) || (m.id == "yue2" && crate::music_weights::external_dir().is_some());
+        let external_managed = m.id == "memonce-qwen35-4b-10m-experimental" || externally_managed_speech(root, &m.id) || (m.id == "yue2" && crate::music_weights::external_dir().is_some());
         let mut model=m.clone();
         if model.id=="yue2" {model.runtime_ready=crate::music_studio::runtime_available();}
+        if model.id=="memonce-qwen35-4b-10m-experimental" {model.runtime_ready=memonce_ready();model.selectable=model.runtime_ready;}
         let source_downloaded = source_downloaded(root,m,&data);
         let prepared_ready = m.prepared_runtime.is_some() && installed(root,m,&data);
         if model.prepared_runtime.is_some() {model.selectable=prepared_ready;model.runtime_ready=prepared_ready;}

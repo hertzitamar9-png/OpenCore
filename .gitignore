@@ -26,6 +26,9 @@
 !/docs/superpowers/
 !/.github/
 !/distribution/
+!/integrations/
+/integrations/*
+!/integrations/memonce/
 
 **/node_modules/
 **/target/
