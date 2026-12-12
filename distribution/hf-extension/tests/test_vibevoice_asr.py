@@ -36,12 +36,18 @@ class MeetingTests(unittest.TestCase):
             (folder / 'state.json').write_text('{"phase": "transcribing", "part": 3, "total": 9, "size": 2, "model": "nf4"}', encoding='utf-8')
             (folder / 'worker.pid').write_text(str(os.getpid()), encoding='ascii')
             restarted = MeetingJobs(directory)  # a new bridge after OpenCore restarts
+            self.assertEqual(restarted.handle('active', {}), {'id': running['id']})
             self.assertEqual(restarted.handle('status', running)['phase'], 'transcribing')
+            with self.assertRaisesRegex(ValueError, 'Another meeting'):
+                restarted.handle('begin', {'model': 'nf4', 'size': 2})
+            (folder / 'worker.pid').unlink()
             other = restarted.handle('begin', {'model': 'nf4', 'size': 2})
+            (folder / 'worker.pid').write_text(str(os.getpid()), encoding='ascii')
             restarted.handle('append', {**other, 'offset': 0, 'data': data})
             with self.assertRaisesRegex(ValueError, 'Another meeting'):
                 restarted.handle('start', other)
             (folder / 'worker.pid').unlink()
+            self.assertEqual(restarted.handle('active', {}), {'id': None})
             self.assertEqual(restarted.handle('status', running)['phase'], 'failed')
 
     def test_timestamp_is_relative_to_original_recording(self):

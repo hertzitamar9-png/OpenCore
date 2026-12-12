@@ -69,14 +69,29 @@ class MeetingJobs:
         self.device_only = Path(root) / 'runtime-setup' / 'device-only'
         self.lock = threading.Lock()
         self.worker = None
+        self.worker_folder = None
 
     def options(self):
         return {'models': [{'id': key, 'label': label, 'repository': repo}
                            for key, (label, repo) in MODELS.items()]}
 
+    def active(self):
+        """The meeting whose transcription is really running, even one started
+        before OpenCore restarted. None when nothing is running."""
+        if self.worker and self.worker.is_alive() and self.worker_folder:
+            return self.worker_folder.name
+        for pid_file in sorted(self.root.glob('*/worker.pid')):
+            if re.fullmatch(r'[0-9a-f]{48}', pid_file.parent.name) and worker_alive(pid_file.parent):
+                return pid_file.parent.name
+        return None
+
     def handle(self, action, body):
         with self.lock:
+            if action == 'active':
+                return {'id': self.active()}
             if action == 'begin':
+                if self.active():
+                    raise ValueError('Another meeting is processing on the PC. OpenCore shows its progress here.')
                 size = body.get('size')
                 variant = body.get('model')
                 if not isinstance(variant, str) or variant not in MODELS:
@@ -132,10 +147,11 @@ class MeetingJobs:
                 return {'offset': offset + len(data)}
             if action != 'start' or offset != state['size']:
                 raise ValueError('Upload is incomplete')
-            if (self.worker and self.worker.is_alive()) or any(worker_alive(path.parent) for path in self.root.glob('*/worker.pid')):
+            if self.active():
                 raise ValueError('Another meeting is processing on the PC. Try again when it finishes.')
             state = {key: state[key] for key in ('size', 'model')}
             atomic_json(receipt, {**state, 'phase': 'preparing'})
+            self.worker_folder = folder
             self.worker = threading.Thread(target=self.run, args=(folder, state), daemon=True)
             self.worker.start()
             return {'phase': 'preparing'}

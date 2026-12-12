@@ -1794,7 +1794,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(200, state.tokens.save(body.get("token"), state.client))
         elif self.command != "POST":
             self._send(405, {"error": "Method not allowed"})
-        elif route in ('/meetings/begin', '/meetings/append', '/meetings/start', '/meetings/status', '/meetings/docx'):
+        elif route in ('/meetings/begin', '/meetings/append', '/meetings/start', '/meetings/status', '/meetings/docx', '/meetings/active'):
             self._send(200, state.meetings.handle(route.rsplit('/', 1)[1], body))
         elif route == '/music-runtime/install':
             self._send(202, state.music_runtime.start())

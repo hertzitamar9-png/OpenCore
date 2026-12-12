@@ -267,15 +267,30 @@ export function createAudioStudio(React, deps) {
       request('/meetings/options').then(value => setModels(value.models)).catch(reason => setError(String(reason)));
     }, []);
     React.useEffect(() => {
-      if (!job || progress !== null) return;
+      if (progress !== null) return;
       let active = true;
       let timer;
       async function refresh() {
         try {
+          // Always follow the transcription that is really running on the PC,
+          // including one that kept going while OpenCore restarted.
+          const running = (await request('/meetings/active', {})).id;
+          if (!active) return;
+          if (running && running !== job) {
+            localStorage.setItem('meeting-transcript-job', running);
+            setError('');
+            setJob(running);
+            return;
+          }
+          if (!job) {
+            timer = setTimeout(refresh, 10000);
+            return;
+          }
           const value = await request('/meetings/status', {id: job});
           if (!active) return;
           setStatus(value);
-          if (['preparing', 'loading', 'transcribing'].includes(value.phase)) timer = setTimeout(refresh, 2500);
+          setError('');
+          timer = setTimeout(refresh, ['preparing', 'loading', 'transcribing'].includes(value.phase) ? 2500 : 10000);
         } catch (reason) {
           if (active) {
             setError(String(reason));
@@ -639,7 +654,9 @@ export function createAudioStudio(React, deps) {
         }}, label)));
   }
 
-  return function AudioStudio({onNotice = () => {}}) {
+  AudioStudio.MeetingTranscription = MeetingTranscription; // rendered alone by tests
+  return AudioStudio;
+  function AudioStudio({onNotice = () => {}}) {
     const hub = useHub(), install = useInstall();
     const [view, setView] = React.useState(() => takeRequest() || {tab: store('opencore.audio-studio.tab') === 'transcribe' ? 'transcribe' : 'speak'});
     const [library, setLibrary] = React.useState(() => globalThis.__opencoreModelLibrary?.peek?.()?.models || []);
