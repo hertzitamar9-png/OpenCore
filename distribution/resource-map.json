@@ -1,4 +1,5 @@
 {
+  "runtime-setup/hf-extension/vibevoice_asr.py": "src-tauri/resources/runtime-setup/hf-extension/vibevoice_asr.py",
   "runtime-setup/hf-extension/hf_speech.py": "src-tauri/resources/runtime-setup/hf-extension/hf_speech.py",
   "runtime-setup/hf-extension/hf_tts.py": "src-tauri/resources/runtime-setup/hf-extension/hf_tts.py",
   "runtime-setup/hf-extension/tts_worker.py": "src-tauri/resources/runtime-setup/hf-extension/tts_worker.py",

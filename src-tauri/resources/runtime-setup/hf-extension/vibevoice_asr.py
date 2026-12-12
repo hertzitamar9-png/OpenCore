@@ -1,0 +1,195 @@
+"""PC-side VibeVoice meeting jobs. Only the paired bridge accepts uploads."""
+import base64
+import binascii
+import json
+import math
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import wave
+
+from hf_download import atomic_json
+
+MODELS = {
+    'nf4': ('VibeVoice-ASR · 4-bit NF4 (recommended)', 'Dubedo/VibeVoice-ASR-HF-NF4'),
+    'int8': ('VibeVoice-ASR · 8-bit (quantized at load)', 'microsoft/VibeVoice-ASR-HF'),
+    'nf4-microsoft': ('VibeVoice-ASR · 4-bit (quantized at load)', 'microsoft/VibeVoice-ASR-HF'),
+    'bf16': ('VibeVoice-ASR · BF16', 'microsoft/VibeVoice-ASR-HF'),
+}
+REVISIONS = {
+    'microsoft/VibeVoice-ASR-HF': 'f22241c2062b3b25272bf117397e03d73381037a',
+    'Dubedo/VibeVoice-ASR-HF-NF4': '289d51eeddb2f089f6478da4c0ace7d078a69596',
+}
+MAX_UPLOAD = 1024 * 1024 * 1024
+PART_BYTES = 512 * 1024
+PART_SECONDS = 180
+
+
+class MeetingJobs:
+    def __init__(self, root):
+        self.root = Path(root) / 'speech' / 'meetings'
+        self.lock = threading.Lock()
+        self.worker = None
+
+    def options(self):
+        return {'models': [{'id': key, 'label': label, 'repository': repo}
+                           for key, (label, repo) in MODELS.items()]}
+
+    def handle(self, action, body):
+        with self.lock:
+            if action == 'begin':
+                size = body.get('size')
+                variant = body.get('model')
+                if not isinstance(variant, str) or variant not in MODELS:
+                    raise ValueError('Choose a supported VibeVoice model')
+                if type(size) is not int or not 0 < size <= MAX_UPLOAD:
+                    raise ValueError('Choose an audio file up to 1 GiB')
+                identity = secrets.token_hex(24)
+                folder = self.root / identity
+                folder.mkdir(parents=True)
+                atomic_json(folder / 'state.json', {'phase': 'uploading', 'size': size, 'model': variant})
+                return {'id': identity}
+            identity = body.get('id')
+            if not isinstance(identity, str) or not re.fullmatch(r'[0-9a-f]{48}', identity):
+                raise ValueError('Invalid meeting job')
+            folder = self.root / identity
+            receipt = folder / 'state.json'
+            if not receipt.is_file():
+                raise ValueError('Meeting job not found')
+            state = json.loads(receipt.read_text(encoding='utf-8'))
+            if action == 'status':
+                if state['phase'] in ('preparing', 'loading', 'transcribing') and not self.worker:
+                    state.update(phase='failed', error='OpenCore restarted before this meeting finished.')
+                    atomic_json(receipt, state)
+                return state
+            if state['phase'] != 'uploading':
+                raise ValueError('This upload has already finished')
+            source = folder / 'recording'
+            offset = source.stat().st_size if source.exists() else 0
+            if action == 'append':
+                raw = body.get('data')
+                if not isinstance(raw, str) or len(raw) > ((PART_BYTES + 2) // 3) * 4:
+                    raise ValueError('Invalid upload part')
+                try:
+                    data = base64.b64decode(raw, validate=True)
+                except (ValueError, binascii.Error):
+                    raise ValueError('Invalid upload encoding') from None
+                position = body.get('offset')
+                if type(position) is not int or position < 0 or not data or len(data) > PART_BYTES:
+                    raise ValueError('Invalid upload part')
+                if position < offset and position + len(data) <= offset:
+                    with source.open('rb') as stream:
+                        stream.seek(position)
+                        if stream.read(len(data)) == data:
+                            return {'offset': offset}
+                if position != offset or offset + len(data) > state['size']:
+                    raise ValueError('Upload part is out of order')
+                with source.open('ab') as stream:
+                    stream.write(data)
+                return {'offset': offset + len(data)}
+            if action != 'start' or offset != state['size']:
+                raise ValueError('Upload is incomplete')
+            if self.worker and self.worker.is_alive():
+                raise ValueError('Another meeting is processing on the PC. Try again when it finishes.')
+            atomic_json(receipt, {**state, 'phase': 'preparing'})
+            self.worker = threading.Thread(target=self.run, args=(folder, state), daemon=True)
+            self.worker.start()
+            return {'phase': 'preparing'}
+
+    def run(self, folder, state):
+        receipt = folder / 'state.json'
+        try:
+            env = self.root / 'runtime'
+            python = env / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+            subprocess_options = {'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                                  'env': {**os.environ, 'PYTHONUTF8': '1'}}
+            base = getattr(sys, '_base_executable', None) or sys.executable
+            with (folder / 'worker.log').open('ab') as log:
+                options = {**subprocess_options, 'stdout': log, 'stderr': log, 'check': True}
+                if not (env / 'ready').is_file():
+                    subprocess.run([base, '-m', 'venv', str(env)], **options)
+                    pip = [str(python), '-m', 'pip', '--timeout', '120', '--retries', '8', 'install', '--only-binary=:all:', '--no-cache-dir', '--no-input']
+                    subprocess.run(pip + ['pip==26.1.2'], **options)
+                    pip += ['--resume-retries', '8']
+                    subprocess.run(pip + ['torch==2.10.0', '--index-url', 'https://download.pytorch.org/whl/cu128'], **options)
+                    subprocess.run(pip + ['transformers==5.24.1', 'accelerate', 'bitsandbytes==0.51.0', 'imageio-ffmpeg'], **options)
+                    (env / 'ready').touch()
+                subprocess.run([str(python), str(Path(__file__).resolve()), str(folder)], **options)
+        except Exception:
+            atomic_json(receipt, {**state, 'phase': 'failed',
+                                  'error': 'VibeVoice could not finish on the PC. See worker.log in the meeting job folder.'})
+
+
+def stamp(seconds):
+    ms = round(seconds * 1000)
+    hours, ms = divmod(ms, 3600000)
+    minutes, ms = divmod(ms, 60000)
+    seconds, ms = divmod(ms, 1000)
+    return f'{hours:02}:{minutes:02}:{seconds:02}.{ms:03}'
+
+
+def format_part(rows, index, length):
+    if not isinstance(rows, list):
+        raise ValueError('VibeVoice returned an invalid transcript')
+    transcript = []
+    for row in rows:
+        start, end = float(row['Start']), float(row['End'])
+        if not math.isfinite(start) or not math.isfinite(end) or not 0 <= start <= end:
+            raise ValueError('VibeVoice returned invalid timestamps')
+        offset = index * PART_SECONDS
+        transcript.append(f"[{stamp(offset + min(start, length))}–{stamp(offset + min(end, length))}] "
+                          f"Part {index + 1}, speaker {row['Speaker']}: {row['Content']}")
+    return transcript
+
+
+def transcribe(folder):
+    import imageio_ffmpeg
+    import torch
+    from transformers import AutoProcessor, BitsAndBytesConfig, VibeVoiceAsrForConditionalGeneration
+
+    receipt = folder / 'state.json'
+    state = json.loads(receipt.read_text(encoding='utf-8'))
+    variant = state['model']
+    repo = MODELS[variant][1]
+    if not torch.cuda.is_available():
+        raise RuntimeError('VibeVoice needs a CUDA-capable NVIDIA GPU for this runtime')
+    parts = folder / 'parts'
+    parts.mkdir(exist_ok=True)
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-v', 'error', '-xerror',
+                    '-i', str(folder / 'recording'), '-t', '21601', '-map', '0:a:0',
+                    '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', '-f', 'segment',
+                    '-segment_time', str(PART_SECONDS), str(parts / '%04d.wav')], check=True)
+    chunks = sorted(parts.glob('*.wav'))
+    if not 1 <= len(chunks) <= 120:
+        raise ValueError('Use a recording with up to six hours of audio')
+    atomic_json(receipt, {**state, 'phase': 'loading', 'total': len(chunks)})
+    cache = str(folder.parent / 'models')
+    processor = AutoProcessor.from_pretrained(repo, cache_dir=cache, revision=REVISIONS[repo])
+    kwargs = {'cache_dir': cache, 'revision': REVISIONS[repo], 'dtype': torch.bfloat16, 'device_map': 'auto'}
+    if variant == 'int8':
+        kwargs['quantization_config'] = BitsAndBytesConfig(load_in_8bit=True)
+    if variant == 'nf4-microsoft':
+        kwargs['quantization_config'] = BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_quant_type='nf4', bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16)
+    model = VibeVoiceAsrForConditionalGeneration.from_pretrained(repo, **kwargs).eval()
+    lines = []
+    for index, chunk in enumerate(chunks):
+        atomic_json(receipt, {**state, 'phase': 'transcribing', 'part': index + 1, 'total': len(chunks)})
+        with wave.open(str(chunk)) as wav:
+            length = wav.getnframes() / wav.getframerate()
+        inputs = processor.apply_transcription_request(audio=str(chunk)).to(model.device, model.dtype)
+        with torch.inference_mode():
+            output = model.generate(**inputs, max_new_tokens=4096, do_sample=False)
+        rows = processor.decode(output[:, inputs['input_ids'].shape[1]:], return_format='parsed')[0]
+        lines.extend(format_part(rows, index, length))
+        chunk.unlink()
+    atomic_json(receipt, {**state, 'phase': 'complete', 'text': '\n'.join(lines), 'total': len(chunks)})
+
+
+if __name__ == '__main__':
+    transcribe(Path(sys.argv[1]))

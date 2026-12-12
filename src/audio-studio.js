@@ -255,6 +255,85 @@ export function createAudioStudio(React, deps) {
     }
   }
 
+  function MeetingTranscription() {
+    const [models, setModels] = React.useState([]);
+    const [model, setModel] = React.useState('nf4');
+    const [file, setFile] = React.useState(null);
+    const [job, setJob] = React.useState(() => localStorage.getItem('opencore.meeting-job') || '');
+    const [status, setStatus] = React.useState(null);
+    const [progress, setProgress] = React.useState(null);
+    const [error, setError] = React.useState('');
+    React.useEffect(() => {
+      request('/meetings/options').then(value => setModels(value.models)).catch(reason => setError(String(reason)));
+    }, []);
+    React.useEffect(() => {
+      if (!job || progress !== null) return;
+      let active = true;
+      let timer;
+      async function refresh() {
+        try {
+          const value = await request('/meetings/status', {id: job});
+          if (!active) return;
+          setStatus(value);
+          if (['preparing', 'loading', 'transcribing'].includes(value.phase)) timer = setTimeout(refresh, 2500);
+        } catch (reason) {
+          if (active) {
+            setError(String(reason));
+            timer = setTimeout(refresh, 5000);
+          }
+        }
+      }
+      refresh();
+      return () => { active = false; clearTimeout(timer); };
+    }, [job, progress === null]);
+
+    async function submit() {
+      if (!file) return;
+      setProgress(0);
+      setStatus(null);
+      setError('');
+      try {
+        const {id} = await request('/meetings/begin', {model, size: file.size});
+        localStorage.setItem('opencore.meeting-job', id);
+        setJob(id);
+        let offset = 0;
+        while (offset < file.size) {
+          const bytes = new Uint8Array(await file.slice(offset, offset + 512 * 1024).arrayBuffer());
+          let binary = '';
+          for (let start = 0; start < bytes.length; start += 8192) {
+            binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
+          }
+          const next = await request('/meetings/append', {id, offset, data: btoa(binary)});
+          if (next.offset <= offset) throw Error('The PC did not accept this upload part.');
+          offset = next.offset;
+          setProgress(Math.round(100 * offset / file.size));
+        }
+        await request('/meetings/start', {id});
+      } catch (reason) {
+        setError(String(reason));
+      } finally {
+        setProgress(null);
+      }
+    }
+    const busy = progress !== null || ['preparing', 'loading', 'transcribing'].includes(status?.phase);
+    const labels = {preparing: 'Preparing the PC runtime', loading: 'Downloading or loading VibeVoice',
+      transcribing: 'Transcribing part ' + status?.part + ' of ' + status?.total};
+    return h('section', {className: 'audio-card', 'aria-label': 'Meeting transcription'},
+      h('h3', null, 'Meeting transcription'),
+      h('p', null, 'Upload a recording to your PC. Use 4-bit for Hebrew meetings on a 12 GB GPU. Speaker labels are local to each part.'),
+      h('label', null, 'VibeVoice model', h('select', {value: model, disabled: busy, onChange: event => setModel(event.target.value)},
+        models.map(item => h('option', {key: item.id, value: item.id}, item.label)))),
+      h('input', {type: 'file', accept: 'audio/*,video/*,.m4a,.wav,.ogg,.mp3,.flac,.webm', disabled: busy,
+        'aria-label': 'Meeting recording', onChange: event => setFile(event.target.files?.[0] || null)}),
+      h('button', {type: 'button', disabled: busy || !file || !models.length, onClick: submit}, 'Upload and transcribe on PC'),
+      progress !== null ? h('p', {role: 'status'}, 'Uploading to PC · ' + progress + '%') : null,
+      labels[status?.phase] ? h('p', {role: 'status'}, labels[status.phase]) : null,
+      error || status?.error ? h('p', {role: 'alert'}, error || status.error) : null,
+      status?.phase === 'complete' ? h('textarea', {dir: 'auto', rows: 12, readOnly: true, value: status.text,
+        'aria-label': 'Meeting transcript'}) : null);
+  }
+
+
   function TranscribeTab({hub, install, library, onNotice, onLibrary}) {
     const [status, setStatus] = React.useState(null), [statusError, setStatusError] = React.useState('');
     const [busy, setBusy] = React.useState(''), [error, setError] = React.useState(''), [copied, setCopied] = React.useState(false);
@@ -395,7 +474,7 @@ export function createAudioStudio(React, deps) {
     h('div', {className: 'studio-actions'}, h('button', {type: 'button', className: 'primary', onClick: () => act(() => invoke('speech_set_enabled', {enabled: true}))}, 'Turn on speech to text')));
 
     const working = !!busy || !!recording;
-    return h('div', {className: 'audio-transcribe'},
+    return h('div', {className: 'audio-transcribe'}, h(MeetingTranscription),
       ready || choices.length && currentId ? h('div', {className: 'audio-toolbar'},
         h('label', null, h('span', null, 'Model'),
           h('select', {value: currentId || '', disabled: working, onChange: event => {

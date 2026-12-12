@@ -41,6 +41,7 @@ from hf_telemetry import LiveTelemetry
 from hf_computer_runtime import ComputerManager, supports as supports_computer, profile_for as computer_profile
 from hf_computer_driver import ComputerDriverManager
 from hf_music_runtime import MusicRuntimeManager
+from vibevoice_asr import MeetingJobs
 from hf_interactive import supports as supports_interactive
 from model_modes import apply_operating_modes, supports_text_generation, mode_context, mode_availability
 from hf_download_queue import DownloadQueue
@@ -135,6 +136,7 @@ class BridgeState:
         self.duplex = self.computer.interactive
         self.computer_driver = ComputerDriverManager(self.root, self.resources)
         self.music_runtime = MusicRuntimeManager(self.root, self.resources)
+        self.meetings = MeetingJobs(self.root)
         self.owner, self.remote, self.private, self.groups = None, None, None, None
         self.memory_repair = None
         self.prompt_assistant = None
@@ -1745,6 +1747,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, state.ocr.status())
             elif route == '/specialist/computer/status':
                 self._send(200, state.computer.status())
+            elif route == '/meetings/options':
+                self._send(200, state.meetings.options())
             elif route == '/speech/status':
                 self._send(200, {'status': state.speech.status()})
             elif route == '/speech/support':
@@ -1783,13 +1787,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if self.command == "DELETE" and route == "/token":
             self._send(200, state.tokens.clear())
             return
-        body = self._body(24 * 1024 * 1024 if route == '/generation/input' else 8 * 1024 * 1024 if route == '/duplex/haru/start' else 17 * 1024 * 1024 if route == '/tts/jobs' else 48 * 1024 * 1024 if route.startswith('/mobile/host/') or route == '/speech/transcribe' else 8 * 1024 * 1024 if route in ('/specialist/ocr', '/specialist/computer') else 2 * 1024 * 1024 if route == "/v1/chat/completions" else 512 * 1024 if route.startswith('/groups/') else 256 * 1024)
+        body = self._body(24 * 1024 * 1024 if route == '/generation/input' else 1024 * 1024 if route == '/meetings/append' else 8 * 1024 * 1024 if route == '/duplex/haru/start' else 17 * 1024 * 1024 if route == '/tts/jobs' else 48 * 1024 * 1024 if route.startswith('/mobile/host/') or route == '/speech/transcribe' else 8 * 1024 * 1024 if route in ('/specialist/ocr', '/specialist/computer') else 2 * 1024 * 1024 if route == "/v1/chat/completions" else 512 * 1024 if route.startswith('/groups/') else 256 * 1024)
         if body is None:
             return
         if self.command == "PUT" and route == "/token":
             self._send(200, state.tokens.save(body.get("token"), state.client))
         elif self.command != "POST":
             self._send(405, {"error": "Method not allowed"})
+        elif route in ('/meetings/begin', '/meetings/append', '/meetings/start', '/meetings/status'):
+            self._send(200, state.meetings.handle(route.rsplit('/', 1)[1], body))
         elif route == '/music-runtime/install':
             self._send(202, state.music_runtime.start())
         elif route == '/music-runtime/cancel':
