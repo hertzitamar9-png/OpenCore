@@ -1699,6 +1699,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             raise ValueError("Query parameters are not accepted")
         route = path[4:] if path.startswith("/api/") else path
         state = self.server.state
+        if (state.root / 'runtime-setup' / 'device-only').is_file():
+            if route == '/remote/status':
+                return self._send(200, {'enabled': False, 'relay': False, 'network': 'off'})
+            if route.startswith(('/remote/', '/mobile/host/')):
+                return self._send(403, {'error': 'Phone and remote access are disabled on this PC.'})
         if (route.startswith('/remote/') or route.startswith('/mobile/host/') or route.startswith('/groups/')) and state.remote is None:
             from remote_access import RemoteAccess
             with state.lock:
@@ -1794,7 +1799,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(200, state.tokens.save(body.get("token"), state.client))
         elif self.command != "POST":
             self._send(405, {"error": "Method not allowed"})
-        elif route in ('/meetings/begin', '/meetings/append', '/meetings/start', '/meetings/status'):
+        elif route in ('/meetings/begin', '/meetings/append', '/meetings/start', '/meetings/status', '/meetings/docx'):
             self._send(200, state.meetings.handle(route.rsplit('/', 1)[1], body))
         elif route == '/music-runtime/install':
             self._send(202, state.music_runtime.start())
@@ -2302,7 +2307,7 @@ def serve(root, resources, owner):
     state = BridgeState(root, resources)
     state.owner = owner
     remote_config = managed_path(Path(root).resolve(), 'runtime-setup', 'remote-access.json')
-    if remote_config.exists():
+    if remote_config.exists() and not (state.root / 'runtime-setup' / 'device-only').is_file():
         from remote_access import RemoteAccess
         state.remote = RemoteAccess(state.root, state.resources, owner)
         state.remote.restore()

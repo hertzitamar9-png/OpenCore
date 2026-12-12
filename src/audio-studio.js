@@ -259,7 +259,7 @@ export function createAudioStudio(React, deps) {
     const [models, setModels] = React.useState([]);
     const [model, setModel] = React.useState('nf4');
     const [file, setFile] = React.useState(null);
-    const [job, setJob] = React.useState(() => localStorage.getItem('opencore.meeting-job') || '');
+    const [job, setJob] = React.useState(() => localStorage.getItem('meeting-transcript-job') || '');
     const [status, setStatus] = React.useState(null);
     const [progress, setProgress] = React.useState(null);
     const [error, setError] = React.useState('');
@@ -294,33 +294,87 @@ export function createAudioStudio(React, deps) {
       setError('');
       try {
         const {id} = await request('/meetings/begin', {model, size: file.size});
-        localStorage.setItem('opencore.meeting-job', id);
+        localStorage.setItem('meeting-transcript-job', id);
         setJob(id);
         let offset = 0;
         while (offset < file.size) {
-          const bytes = new Uint8Array(await file.slice(offset, offset + 512 * 1024).arrayBuffer());
+          const bytes = new Uint8Array(await file.slice(offset, offset + 128 * 1024).arrayBuffer());
           let binary = '';
           for (let start = 0; start < bytes.length; start += 8192) {
             binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
           }
-          const next = await request('/meetings/append', {id, offset, data: btoa(binary)});
+          const payload = {id, offset, data: btoa(binary)};
+          let next;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              next = await request('/meetings/append', payload);
+              break;
+            } catch (reason) {
+              if (attempt === 2) throw reason;
+              await new Promise(resolve => setTimeout(resolve, 750 * (attempt + 1)));
+            }
+          }
           if (next.offset <= offset) throw Error('The PC did not accept this upload part.');
           offset = next.offset;
           setProgress(Math.round(100 * offset / file.size));
         }
         await request('/meetings/start', {id});
       } catch (reason) {
-        setError(String(reason));
+        setError(/failed to fetch|networkerror|abort/i.test(String(reason))
+          ? 'The upload lost its connection to OpenCore on the PC. Keep the PC app open, reconnect if paired, and try again.'
+          : String(reason));
       } finally {
         setProgress(null);
       }
     }
+    function download(contents, mime, suffix) {
+      const url = URL.createObjectURL(new Blob([contents], {type: mime}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'meeting-transcript.' + suffix;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+
+    async function exportWord() {
+      try {
+        const result = await request('/meetings/docx', {id: job});
+        download(Uint8Array.from(atob(result.data), char => char.charCodeAt(0)),
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx');
+      } catch (reason) {
+        setError('Word export failed. ' + reason.message);
+      }
+    }
+
+    function printTranscript() {
+      const frame = document.createElement('iframe');
+      frame.title = 'Meeting transcript print view';
+      frame.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none';
+      document.body.append(frame);
+      const doc = frame.contentDocument;
+      doc.title = 'Meeting transcript';
+      const style = doc.createElement('style');
+      style.textContent = 'body{font:12pt sans-serif;margin:24px}p{white-space:pre-wrap;overflow-wrap:anywhere}';
+      doc.head.append(style);
+      for (const line of status.text.split('\n')) {
+        const paragraph = doc.createElement('p');
+        paragraph.dir = 'auto';
+        paragraph.textContent = line;
+        doc.body.append(paragraph);
+      }
+      frame.contentWindow.addEventListener('afterprint', () => frame.remove(), {once: true});
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    }
+
     const busy = progress !== null || ['preparing', 'loading', 'transcribing'].includes(status?.phase);
     const labels = {preparing: 'Preparing the PC runtime', loading: 'Downloading or loading VibeVoice',
       transcribing: 'Transcribing part ' + status?.part + ' of ' + status?.total};
     return h('section', {className: 'audio-card', 'aria-label': 'Meeting transcription'},
       h('h3', null, 'Meeting transcription'),
-      h('p', null, 'Upload a recording to your PC. Use 4-bit for Hebrew meetings on a 12 GB GPU. Speaker labels are local to each part.'),
+      h('p', null, 'Recordings stay on your PC and the paired device. Model downloads use the internet. Speaker labels are local to each part.'),
       h('label', null, 'VibeVoice model', h('select', {value: model, disabled: busy, onChange: event => setModel(event.target.value)},
         models.map(item => h('option', {key: item.id, value: item.id}, item.label)))),
       h('input', {type: 'file', accept: 'audio/*,video/*,.m4a,.wav,.ogg,.mp3,.flac,.webm', disabled: busy,
@@ -329,8 +383,13 @@ export function createAudioStudio(React, deps) {
       progress !== null ? h('p', {role: 'status'}, 'Uploading to PC · ' + progress + '%') : null,
       labels[status?.phase] ? h('p', {role: 'status'}, labels[status.phase]) : null,
       error || status?.error ? h('p', {role: 'alert'}, error || status.error) : null,
-      status?.phase === 'complete' ? h('textarea', {dir: 'auto', rows: 12, readOnly: true, value: status.text,
-        'aria-label': 'Meeting transcript'}) : null);
+      status?.phase === 'complete' ? h('section', {'aria-label': 'Meeting transcript preview'},
+        h('h4', null, 'Meeting transcript'),
+        h('textarea', {dir: 'auto', rows: 12, readOnly: true, value: status.text, 'aria-label': 'Meeting transcript'}),
+        h('div', {className: 'studio-actions'},
+          h('button', {type: 'button', onClick: () => download(status.text, 'text/plain;charset=utf-8', 'txt')}, 'Download TXT'),
+          h('button', {type: 'button', onClick: exportWord}, 'Download Word'),
+          h('button', {type: 'button', onClick: printTranscript}, 'Print or save PDF'))) : null);
   }
 
 

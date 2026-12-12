@@ -11,6 +11,9 @@ import subprocess
 import sys
 import threading
 import wave
+from io import BytesIO
+from xml.sax.saxutils import escape
+from zipfile import ZipFile, ZIP_DEFLATED
 
 from hf_download import atomic_json
 
@@ -32,6 +35,7 @@ PART_SECONDS = 180
 class MeetingJobs:
     def __init__(self, root):
         self.root = Path(root) / 'speech' / 'meetings'
+        self.device_only = Path(root) / 'runtime-setup' / 'device-only'
         self.lock = threading.Lock()
         self.worker = None
 
@@ -61,6 +65,10 @@ class MeetingJobs:
             if not receipt.is_file():
                 raise ValueError('Meeting job not found')
             state = json.loads(receipt.read_text(encoding='utf-8'))
+            if action == 'docx':
+                if state['phase'] != 'complete':
+                    raise ValueError('Wait for the transcript to finish')
+                return {'data': base64.b64encode(docx(state['text'])).decode('ascii')}
             if action == 'status':
                 if state['phase'] in ('preparing', 'loading', 'transcribing') and not self.worker:
                     state.update(phase='failed', error='OpenCore restarted before this meeting finished.')
@@ -106,10 +114,13 @@ class MeetingJobs:
             env = self.root / 'runtime'
             python = env / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
             subprocess_options = {'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0),
-                                  'env': {**os.environ, 'PYTHONUTF8': '1'}}
+                                  'env': {**os.environ, 'PYTHONUTF8': '1', 'HF_HUB_DISABLE_TELEMETRY': '1', 'DO_NOT_TRACK': '1'}}
             base = getattr(sys, '_base_executable', None) or sys.executable
             with (folder / 'worker.log').open('ab') as log:
                 options = {**subprocess_options, 'stdout': log, 'stderr': log, 'check': True}
+                if self.device_only.is_file() and not (env / 'ready').is_file():
+                    atomic_json(receipt, {**state, 'phase': 'failed', 'error': 'The local VibeVoice runtime is not installed. Device-only mode blocks dependency downloads.'})
+                    return
                 if not (env / 'ready').is_file():
                     subprocess.run([base, '-m', 'venv', str(env)], **options)
                     pip = [str(python), '-m', 'pip', '--timeout', '120', '--retries', '8', 'install', '--only-binary=:all:', '--no-cache-dir', '--no-input']
@@ -124,6 +135,18 @@ class MeetingJobs:
                 return
             atomic_json(receipt, {**state, 'phase': 'failed',
                                   'error': 'VibeVoice could not finish on the PC. See worker.log in the meeting job folder.'})
+
+
+def docx(text):
+    namespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    paragraphs = ''.join(f'<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t xml:space="preserve">{escape(line)}</w:t></w:r></w:p>'
+                         for line in re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text).splitlines())
+    output = BytesIO()
+    with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
+        archive.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        archive.writestr('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+        archive.writestr('word/document.xml', f'<w:document xmlns:w="{namespace}"><w:body>{paragraphs}</w:body></w:document>')
+    return output.getvalue()
 
 
 def stamp(seconds):
@@ -150,9 +173,10 @@ def format_part(rows, index, length):
 
 def transcribe(folder):
     import imageio_ffmpeg
+    from huggingface_hub import snapshot_download
     import numpy as np
     import torch
-    from transformers import AutoProcessor, BitsAndBytesConfig, VibeVoiceAsrForConditionalGeneration
+    from transformers import AutoConfig, AutoProcessor, BitsAndBytesConfig, VibeVoiceAsrForConditionalGeneration
 
     receipt = folder / 'state.json'
     state = json.loads(receipt.read_text(encoding='utf-8'))
@@ -163,7 +187,7 @@ def transcribe(folder):
     parts = folder / 'parts'
     parts.mkdir(exist_ok=True)
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-v', 'error', '-xerror',
-                    '-i', str(folder / 'recording'), '-t', '21601', '-map', '0:a:0',
+                    '-protocol_whitelist', 'file', '-format_whitelist', 'wav,mp3,flac,ogg,mov,matroska,webm,aac,aiff,amr,asf', '-i', str(folder / 'recording'), '-t', '21601', '-map', '0:a:0',
                     '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', '-f', 'segment',
                     '-segment_time', str(PART_SECONDS), str(parts / '%04d.wav')], check=True)
     chunks = sorted(parts.glob('*.wav'))
@@ -171,15 +195,27 @@ def transcribe(folder):
         raise ValueError('Use a recording with up to six hours of audio')
     atomic_json(receipt, {**state, 'phase': 'loading', 'total': len(chunks)})
     cache = str(folder.parent / 'models')
-    processor = AutoProcessor.from_pretrained(repo, cache_dir=cache, revision=REVISIONS[repo])
-    kwargs = {'cache_dir': cache, 'revision': REVISIONS[repo], 'dtype': torch.bfloat16, 'device_map': 'auto'}
+    device_only = (folder.parents[2] / 'runtime-setup' / 'device-only').is_file()
+    snapshot = snapshot_download(repo, cache_dir=cache, revision=REVISIONS[repo], local_files_only=device_only,
+                                 allow_patterns=['*.json', '*.safetensors', '*.jinja', '*.txt'])
+    skip = ['acoustic_tokenizer_encoder', 'semantic_tokenizer_encoder', 'multi_modal_projector', 'lm_head']
+    processor = AutoProcessor.from_pretrained(snapshot, local_files_only=True)
+    kwargs = {'dtype': torch.bfloat16, 'device_map': {'': 0}, 'local_files_only': True}
     if variant == 'int8':
-        kwargs['quantization_config'] = BitsAndBytesConfig(load_in_8bit=True)
+        kwargs['quantization_config'] = BitsAndBytesConfig(load_in_8bit=True, llm_int8_skip_modules=skip)
+    if variant == 'nf4':
+        config = AutoConfig.from_pretrained(snapshot, local_files_only=True)
+        config.quantization_config['llm_int8_skip_modules'] = skip
+        kwargs['config'] = config
     if variant == 'nf4-microsoft':
         kwargs['quantization_config'] = BitsAndBytesConfig(
             load_in_4bit=True, bnb_4bit_quant_type='nf4', bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.bfloat16)
-    model = VibeVoiceAsrForConditionalGeneration.from_pretrained(repo, **kwargs).eval()
+            bnb_4bit_compute_dtype=torch.bfloat16, llm_int8_skip_modules=skip)
+    free, _ = torch.cuda.mem_get_info()
+    minimum_gib = {'nf4': 7.5, 'nf4-microsoft': 7.5, 'int8': 10, 'bf16': 18}[variant]
+    if free < minimum_gib * 1024**3:
+        raise RuntimeError(f'Only {free / 1024**3:.1f} GB of GPU memory is free. Close GPU-heavy apps and retry with 4-bit NF4.')
+    model = VibeVoiceAsrForConditionalGeneration.from_pretrained(snapshot, **kwargs).eval()
     lines = []
     for index, chunk in enumerate(chunks):
         atomic_json(receipt, {**state, 'phase': 'transcribing', 'part': index + 1, 'total': len(chunks)})
