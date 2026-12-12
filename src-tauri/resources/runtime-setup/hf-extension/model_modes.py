@@ -120,7 +120,7 @@ def snapshot_metadata(root):
     return find
 
 def native_model_bindings(catalog):
-    models=[copy.deepcopy(model) for model in catalog['models'] if model.get('supportsTextGeneration')]
+    models=[copy.deepcopy(model) for model in catalog['models'] if model.get('supportsTextGeneration') or model['id'] == 'yue2-rs-ftw-4-6b']
     used={key for model in models for key in model.get('artifacts',[])}
     return {'schema':1,'models':models,'artifacts':[copy.deepcopy(a) for a in catalog['artifacts'] if a['id'] in used]}
 

@@ -29,8 +29,13 @@ from urllib.request import Request, urlopen
 RUNTIME_DIR = Path(__file__).resolve().parents[1] / 'music-runtime'
 CONFIG = json.loads((RUNTIME_DIR / 'music-runtime.json').read_text(encoding='utf-8'))
 SERVER_SOURCE = RUNTIME_DIR / 'studio_server.py'
+INDEX_SOURCE = RUNTIME_DIR / 'music_index.html'
+if not INDEX_SOURCE.is_file():
+    INDEX_SOURCE = RUNTIME_DIR.parents[1] / 'studio' / 'music_index.html'
 SERVER_MARKER = 'opencore-yue2-studio-server'
 RECEIPT_NAME = '_opencore-runtime.json'
+PIP_VERSION = '26.1.2'
+PIP_NETWORK = ('--timeout', '120', '--retries', '8')
 DISK_RESERVE = 1024 ** 3
 PROGRESS_LINE = re.compile(r'Progress (\d+) of (\d+)')
 # Share of the overall bar given to each step; PyTorch dominates the download.
@@ -274,7 +279,7 @@ class MusicRuntimeManager:
         runner = self.runner_factory(self._pip_reporter(step, stage))
         environment = {key: value for key, value in os.environ.items() if key not in ('PYTHONPATH', 'PYTHONHOME', 'PIP_USER', 'PIP_TARGET', 'PIP_PREFIX')}
         environment.update(PYTHONNOUSERSITE='1', PIP_NO_INPUT='1', PIP_DISABLE_PIP_VERSION_CHECK='1', PYTHONIOENCODING='utf-8')
-        runner.run([python, '-I', '-m', 'pip', 'install', '--only-binary=:all:', '--no-cache-dir', '--progress-bar', 'raw', *args],
+        runner.run([python, '-I', '-m', 'pip', 'install', '--only-binary=:all:', '--no-cache-dir', '--progress-bar', 'raw', *PIP_NETWORK, '--resume-retries', '8', *args],
                    env=environment, timeout=timeout)
 
     def _environment(self, root):
@@ -292,6 +297,10 @@ class MusicRuntimeManager:
             raise RuntimeError(f'{environment} uses an incompatible Python version. Remove it and try again.')
         if runner.run([target, '-I', '-m', 'pip', '--version'], check=False, timeout=60).returncode:
             runner.run([target, '-I', '-m', 'ensurepip', '--upgrade', '--default-pip'], timeout=300)
+        self._check()
+        runner.run([target, '-I', '-m', 'pip', '--isolated', 'install', '--only-binary=:all:',
+                    '--no-input', '--disable-pip-version-check', *PIP_NETWORK,
+                    '--index-url', 'https://pypi.org/simple', f'pip=={PIP_VERSION}'], timeout=600)
         return target
 
     def _fetch(self, url, limit):
@@ -383,13 +392,20 @@ class MusicRuntimeManager:
             receipt = {'runtimeVersion': CONFIG['runtimeVersion'], 'variant': plan['variant'], 'torch': checked.get('torch'),
                        'yue2': checked.get('yue2'), 'device': checked.get('device'), 'sourceCommit': CONFIG['source']['commit'],
                        'installedAt': time.strftime('%Y-%m-%dT%H:%M:%S')}
+            _atomic_write(studio / 'music_index.html', INDEX_SOURCE.read_bytes())
             _atomic_write(studio / RECEIPT_NAME, json.dumps(receipt, indent=2).encode('utf-8'))
             # Written last: the native app reports the runtime installed once this exists.
             _atomic_write(studio / 'server.py', SERVER_SOURCE.read_bytes())
             self._update(status='installed', step='done', stage='Music runtime installed', percent=100, error=None)
         except Exception as error:
             cancelled = self.cancelled.is_set() or type(error).__name__ == 'Cancelled'
-            message = 'Installation cancelled. Run Install again to continue where it stopped.' if cancelled else str(error)[-1200:]
+            message = str(error)
+            if cancelled:
+                message = 'Installation cancelled. Choose Install again to retry.'
+            elif any(marker in message.lower() for marker in ('readtimeout', 'read timed out', 'connection timed out', 'incomplete download')):
+                message = 'The package server stopped sending data. Check your connection and choose Try installing again.'
+            else:
+                message = message.strip().splitlines()[-1][:600] if message.strip() else 'The music runtime installation failed.'
             self._update(status='cancelled' if cancelled else 'failed', error=message)
 
 

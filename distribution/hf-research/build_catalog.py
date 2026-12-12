@@ -335,6 +335,24 @@ def build_catalog(include_official_companions=True):
         model['note']='Complete pinned '+pipeline['className']+' package. Automatic isolated CUDA runtime setup is available in Chat and Media Studio. The original tensor precision is preserved. The selected checkpoint must fit available RAM; Ready requires a real generated verification image. Compatible publisher-declared LoRAs can be selected after download.'
         updated.append(model['id'])
 
+    # Both song checkpoints use the same pinned FP32 audio decoder.
+    music_repository = 'goldhub/YuE2-RS-FTW-4.6B'
+    info_by_repo[music_repository] = read_json(ROOT / 'requested-models/goldhub--YuE2-RS-FTW-4.6B.api.json')
+    base_music = next(model for model in catalog['models'] if model['id'] == 'yue2')
+    decoder = [identity for identity in base_music['artifacts']
+               if artifacts[identity]['repo'] == 'm-a-p/YuE2-Vae']
+    backbone = [file_artifact(music_repository, filename, 'models/music/YuE2-RS-FTW-4.6B')
+                for filename in sorted(pins[music_repository])]
+    catalog['models'].append({
+        **base_music, 'id': 'yue2-rs-ftw-4-6b', 'label': 'YuE2 RS FTW 4.6B',
+        'description': 'Goldhub’s YuE2 checkpoint for song generation with vocals and editable scores.',
+        'precision': 'BF16 · FP32 audio decoder', 'artifacts': backbone + decoder,
+        'weightArtifacts': [identity for identity in backbone if artifacts[identity]['filename'] == 'model.safetensors'],
+        'license': 'CC-BY-NC-SA-4.0',
+        'note': 'Uses the same Music Studio controls and audio decoder as YuE2. The decoder is shared with the original model.',
+        'sourceUrl': 'https://huggingface.co/' + music_repository,
+    })
+
     catalog['models'], aliases = deduplicate_generic_models(catalog['models'], catalog['artifacts'])
     echo_coverage=native_echo_coverage(catalog,ROOT,echo_context_tokens)
     apply_operating_modes(catalog['models'],snapshot_metadata(ROOT))

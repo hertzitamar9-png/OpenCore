@@ -41,25 +41,28 @@ export function useAppEffects(configuration, listen) {
   const [effect, setEffect] = React.useState(null);
   const enabled = configuration?.easterEggsEnabled === true;
   React.useEffect(() => {
-    if (!enabled) { setEffect(null); return; }
+    setEffect(null);
     let timer, frame, closed = false;
-    const play = (name, agent = false) => {
-      const recipe = name === "custom" || agent && name === "constellation" ? localEffect() : null;
+    const play = (name, preview = false, agent = false) => {
+      if (!enabled && !preview) return false;
+      const recipe = name === "custom" || (agent && name === "constellation") ? localEffect() : null;
       if (closed || !recipe && name !== "reset" && !Object.hasOwn(effects, name)) return false;
       clearTimeout(timer);
       cancelAnimationFrame(frame);
       setEffect(null);
       if (name !== "reset") {
         frame = requestAnimationFrame(() => {
-          setEffect(recipe ? { name: "custom", ...recipe } : { name, label: effects[name][0] });
-          timer = setTimeout(() => setEffect(null), recipe ? 2400 : 1200);
+          frame = requestAnimationFrame(() => {
+            setEffect(recipe ? { name: "custom", ...recipe } : { name, label: effects[name][0], symbol: name === "dance" ? "🕺" : null, motion: "dance" });
+            timer = setTimeout(() => setEffect(null), recipe || name === "dance" ? 2400 : 1200);
+          });
         });
       }
       return true;
     };
-    const local = event => { if (play(event.detail)) event.preventDefault(); };
+    const local = event => { if (play(event.detail?.name ?? event.detail, event.detail?.preview === true)) event.preventDefault(); };
     window.addEventListener(eventName, local);
-    const native = listen?.("opencore-easter-egg", ({ payload }) => play(payload?.name, true)).catch(() => null);
+    const native = listen?.("opencore-easter-egg", ({ payload }) => play(payload?.name, false, true)).catch(() => null);
     return () => {
       closed = true;
       clearTimeout(timer);
@@ -68,7 +71,7 @@ export function useAppEffects(configuration, listen) {
       void native?.then(stop => stop?.());
     };
   }, [enabled, listen]);
-  const reduced = configuration?.appearance?.reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const reduced = configuration?.appearance?.reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   return {
     className: effect ? "app-effect-" + (reduced ? "static" : effect.name) : "",
     overlay: effect ? React.createElement("div", { className: "app-effect-caption", role: "status" },
@@ -83,6 +86,9 @@ export function AppEffectPreviews() {
   const [draft, setDraft] = React.useState(() => saved ? JSON.stringify(saved, null, 2) : "");
   const [status, setStatus] = React.useState("");
   const h = React.createElement;
+  const preview = name => {
+    window.dispatchEvent(new CustomEvent(eventName, { detail: { name, preview: true }, cancelable: true }));
+  };
   const save = () => {
     try {
       const recipe = validateEffect(JSON.parse(draft));
@@ -93,9 +99,9 @@ export function AppEffectPreviews() {
     } catch (error) { setStatus(String(error.message || error)); }
   };
   return h(React.Fragment, null,
-    h("div", { className: "platform-toolbar app-effect-previews", "aria-label": "Preview Easter eggs" },
-      Object.values(effects).map(([name, phrase]) => h("button", {
-        key: name, type: "button", onClick: () => playAppEffect(phrase), title: "In chat, type “" + phrase + "”",
+    h("div", { className: "platform-toolbar app-effect-previews", role: "group", "aria-label": "Preview Easter eggs" },
+      Object.entries(effects).map(([id, [name, phrase]]) => h("button", {
+        key: name, type: "button", onClick: () => preview(id), title: "In chat, type “" + phrase + "”",
       }, name))),
     h("details", { className: "app-effect-editor" },
       h("summary", null, "Custom effect on this device"),
@@ -103,10 +109,10 @@ export function AppEffectPreviews() {
         h("textarea", { rows: 5, maxLength: 1024, value: draft,
           placeholder: JSON.stringify({ label: "Dancing robot", symbol: "🤖", motion: "dance" }),
           onChange: event => setDraft(event.currentTarget.value) })),
-      h("small", null, "Ask your Brain for a recipe with label, symbol and motion. Motions are dance, bounce and float. A saved recipe plays when the agent calls Constellation."),
+      h("small", null, "Ask your Brain for a recipe with label, symbol and motion. Motions are dance, bounce and float. Play the saved recipe with /custom-effect."),
       h("div", { className: "platform-toolbar" },
         h("button", { type: "button", onClick: save }, "Save effect"),
-        h("button", { type: "button", disabled: !saved, onClick: () => playAppEffect("/custom-effect") }, "Preview effect"),
+        h("button", { type: "button", disabled: !saved, onClick: () => preview("custom") }, "Preview effect"),
         h("button", { type: "button", disabled: !saved, onClick: () => {
           try { localStorage.removeItem(customKey); setSaved(null); setDraft(""); setStatus("Custom effect removed."); }
           catch (error) { setStatus(String(error.message || error)); }

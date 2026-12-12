@@ -1740,7 +1740,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 source=state.resources/'runtime-setup/hf-extension/native-model-bindings.json'
                 data=_read_json(source,16*1024*1024)
                 fields=('id','variantOf','memoryMode','modeProfiles','modeAliasOf','contextTokens','publishedContextTokens','operatingModes','supportsTextGeneration','category','artifacts','precision')
-                self._send(200,{'models':[{key:model[key] for key in fields if key in model} for model in data['models']]})
+                self._send(200,{'models':[{key:model[key] for key in fields if key in model} for model in data['models'] if model.get('supportsTextGeneration')]})
             elif route == '/remote/status':
                 self._send(200, state.remote.status())
             elif route == '/specialist/ocr/status':

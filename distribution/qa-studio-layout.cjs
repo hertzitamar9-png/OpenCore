@@ -20,7 +20,7 @@ code=code.replace("case 'speech_status':","case 'music_studio_status':return fix
 code=code.replace('React.createElement(React.Fragment,null,React.createElement(TestModels,{selectedProfile:\'none\',onSelect:id=>window.selected=id,runtimeActive:false,onNotice:message=>window.notice=message}),React.createElement(TestHubSettings))',
   'React.createElement("div",{className:"opencore-shell",style:{display:"grid",gridTemplateColumns:"64px minmax(0,1fr)",height:"100dvh"}},React.createElement("nav",null),React.createElement("main",{className:"section-main",style:{minWidth:0,minHeight:0,overflow:"hidden",display:"grid"}},new URLSearchParams(location.search).get("studio")==="music"?React.createElement(TestMusic,{runtimeActive:false,onNotice:m=>window.notice=m}):React.createElement(TestAudio,{onNotice:m=>window.notice=m})))');
 // ?yue=missing serves a YuE2 model whose weights are not downloaded, so the card offers the download.
-code=code.replace("case 'list_model_library':return{models:fixture.nativeModels||[]","case 'list_model_library':return{models:(location.search.includes('yue=missing')?[{id:'yue2',label:'YuE2',category:'music',kind:'music',backend:'native',memoryMode:'native',precision:'BF16',quantization:'BF16',format:'safetensors',license:'apache-2.0',repository:'m-a-p/YuE2',description:'Song generation.',installed:false,installable:true,selectable:false,downloadBytes:24e9,totalBytes:24e9}]:[]).concat(fixture.nativeModels||[])");
+code=code.replace("case 'list_model_library':return{models:fixture.nativeModels||[]","case 'list_model_library':return{models:(location.search.includes('yue=missing')?[{id:'yue2',label:'YuE2',category:'music',kind:'music',backend:'native',memoryMode:'native',precision:'BF16',quantization:'BF16',format:'safetensors',license:'apache-2.0',repository:'m-a-p/YuE2',description:'Song generation.',installed:false,installable:true,selectable:false,downloadBytes:24e9,totalBytes:24e9},{id:'yue2-rs-ftw-4-6b',label:'YuE2 RS FTW 4.6B',category:'music',installed:false,installable:true,selectable:false,downloadBytes:9.81e9,totalBytes:9.81e9}]:[]).concat(fixture.nativeModels||[])");
 // ?runtime=idle|installing|failed|installed|foreign serves /music-runtime/status in that state; install and cancel move it on.
 const RUNTIME={folder:'C:/Users/fixture/YuE',supported:true,foreign:false,server:'missing',installed:false,busy:false,status:'idle',variant:'cu128',variantLabel:'NVIDIA GPU (CUDA 12.8)',note:null,downloadBytes:2867409626,requiredBytes:10737418240};
 code=code.replace("else if(route==='/token')","else if(route.startsWith('/music-runtime/')){const kind=new URLSearchParams(location.search).get('runtime')||'idle',R="+JSON.stringify(RUNTIME)+";"
@@ -35,7 +35,7 @@ code+=String.raw`
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const base='http://127.0.0.1:'+server.address().port;
  if(process.argv.includes('--serve')){console.log('STUDIO_URL='+base);return;}
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.OPENCORE_CHROMIUM||undefined});
  const out=process.env.OPENCORE_STUDIO_QA_DIR||path.join(__dirname,'.output/studio-layout');fs.mkdirSync(out,{recursive:true});
  const failures=[],errors=[];
  // Every visible descendant must stay inside its card, and sibling cards must not cover each other.
@@ -61,7 +61,7 @@ code+=String.raw`
    await page.waitForSelector(studio==='audio'?'.audio-models':'.music-studio-start h2',{timeout:15000});
    await page.waitForTimeout(400);
    if(studio.includes('yue=missing'))await page.waitForFunction(()=>/Download YuE2/.test(document.querySelector('.music-studio-start')?.textContent||''),null,{timeout:8000}).catch(()=>{});
-   const card=await page.textContent('.music-studio-start').catch(()=>'');
+   const card=studio.startsWith('music') ? await page.textContent('.music-studio-start') : '';
    const runtime=(/runtime=(\w+)/.exec(studio)||[,'idle'])[1];
    if(studio.startsWith('music')){
     if(runtime==='idle'&&!/Install music runtime · 2\.87 GB/.test(card))failures.push(studio+' '+width+': no install button in the card');
@@ -72,6 +72,7 @@ code+=String.raw`
     if(/can’t install by itself/.test(card))failures.push(studio+' '+width+': stale manual-install text');
    }
    if(studio.includes('yue=missing')&&!/Download YuE2 model · 24 GB/.test(await page.textContent('.music-studio-start')))failures.push(studio+' '+width+': no download button in the card');
+   if(studio.includes('yue=missing')&&!/Download YuE2 RS FTW 4.6B/.test(await page.textContent('.music-studio-start')))failures.push(studio+' '+width+': no Goldhub download button in the card');
    if(studio.startsWith('music')&&await page.$('.music-studio-start button[disabled]'))failures.push(studio+' '+width+': the card button is disabled');
    const problems=await page.evaluate(measure);
    await page.screenshot({path:path.join(out,studio.replace(/\W+/g,'-')+'-'+width+'x'+height+'.png')});

@@ -593,5 +593,35 @@
       "bytes": 8373,
       "sha256": "9d6151e75df405306e663e12e4c8d0ad97c408b66ef253d938f98a2c4bff5ad6"
     }
+  },
+  "goldhub/YuE2-RS-FTW-4.6B": {
+    "LICENSE": {
+      "bytes": 20850,
+      "sha256": "e66c269d4819aaab34b49ef5220c4ddab6756f21bb5180761a4eb8561f2b7bbd"
+    },
+    "config.json": {
+      "bytes": 958,
+      "sha256": "8661be8f01a6b4a62de1cf14e6c29d322d1e58f916487041a74446d41955b716"
+    },
+    "generation_config.json": {
+      "bytes": 204,
+      "sha256": "ccc842772f029049fadf9b288393bcdd9f79271b361c0f1875ec1218e4ba5170"
+    },
+    "model.safetensors": {
+      "bytes": 9274907648,
+      "sha256": "c996d2905b2e7971e362a615dcdd152cf5cd51e19588f6658bca6068bd2079ae"
+    },
+    "qwen.tiktoken": {
+      "bytes": 2561218,
+      "sha256": "b2b1b8dfb5cc5f024bafc373121c6aba3f66f9a5a0269e243470a1de16a33186"
+    },
+    "weights_manifest.json": {
+      "bytes": 178,
+      "sha256": "60112ae2dcfa7322017efede1f7bc5c4e85eaecd4267cc513c32a00fc2d5861e"
+    },
+    "yue2_generation_config.json": {
+      "bytes": 466,
+      "sha256": "203830cebde6e3644eb291925362990d198e66c3b6006cd11f1aaa21904bcc61"
+    }
   }
 }

@@ -4502,6 +4502,89 @@
           ]
         }
       ]
+    },
+    {
+      "repository": "goldhub/YuE2-RS-FTW-4.6B",
+      "familyId": "publisher-yue2-rs-ftw-4-6b",
+      "label": "YuE2 RS FTW 4.6B",
+      "category": "music",
+      "description": "Goldhub’s 38-layer YuE2 checkpoint generates songs from lyrics and musical prompts. Licensed CC BY-NC-SA 4.0.",
+      "sources": [
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "runtimeReason": "GGUF downloads require a YuE2-compatible player such as Ruach Studio 2.1+ with a YuE2 audio decoder.",
+          "packages": [
+            {
+              "key": "gguf:YuE2-RS-FTW-4.6B-Q6_K.gguf",
+              "format": "gguf",
+              "quantization": "Q6_K",
+              "files": [
+                "YuE2-RS-FTW-4.6B-Q6_K.gguf",
+                "LICENSE"
+              ],
+              "requiredFiles": [
+                "YuE2-RS-FTW-4.6B-Q6_K.gguf",
+                "LICENSE"
+              ]
+            },
+            {
+              "key": "gguf:YuE2-RS-FTW-4.6B-Q8_0.gguf",
+              "format": "gguf",
+              "quantization": "Q8_0",
+              "files": [
+                "YuE2-RS-FTW-4.6B-Q8_0.gguf",
+                "LICENSE"
+              ],
+              "requiredFiles": [
+                "YuE2-RS-FTW-4.6B-Q8_0.gguf",
+                "LICENSE"
+              ]
+            },
+            {
+              "key": "gguf:YuE2-RS-FTW-4.6B-BF16.gguf",
+              "format": "gguf",
+              "quantization": "BF16",
+              "files": [
+                "YuE2-RS-FTW-4.6B-BF16.gguf",
+                "LICENSE"
+              ],
+              "requiredFiles": [
+                "YuE2-RS-FTW-4.6B-BF16.gguf",
+                "LICENSE"
+              ]
+            }
+          ]
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "runtimeReason": "The BF16 checkpoint requires a YuE2 Python runtime with its audio decoder.",
+          "packages": [
+            {
+              "key": "safetensors:model.safetensors",
+              "format": "safetensors",
+              "quantization": "BF16 Safetensors",
+              "files": [
+                "model.safetensors",
+                "config.json",
+                "generation_config.json",
+                "yue2_generation_config.json",
+                "qwen.tiktoken",
+                "weights_manifest.json",
+                "LICENSE"
+              ],
+              "requiredFiles": [
+                "model.safetensors",
+                "config.json",
+                "generation_config.json",
+                "yue2_generation_config.json",
+                "qwen.tiktoken",
+                "weights_manifest.json",
+                "LICENSE"
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

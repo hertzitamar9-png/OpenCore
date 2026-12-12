@@ -44,6 +44,9 @@
       "icons/icon.ico"
     ],
     "resources": {
+      "resources/runtime-setup/music-runtime/music-runtime.json": "runtime-setup/music-runtime/music-runtime.json",
+      "resources/runtime-setup/music-runtime/studio_server.py": "runtime-setup/music-runtime/studio_server.py",
+      "resources/studio/music_index.html": "runtime-setup/music-runtime/music_index.html",
       "resources/runtime-setup/setup_manager.py": "runtime-setup/setup_manager.py",
       "resources/runtime-setup/managed_model_sources.py": "runtime-setup/managed_model_sources.py",
       "resources/model-runtime-sources/moss-comfy": "model-runtime-sources/moss-comfy",

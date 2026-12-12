@@ -61,7 +61,7 @@ FAKE_YUE2 = {
                 (Path(directory) / "abc.txt").write_text(self.abc)
         class YuE2Pipeline:
             def __init__(self, model_dir, vae_dir, **options):
-                CREATED.append(options)
+                CREATED.append(dict(options, model_dir=Path(model_dir).name))
             def close(self):
                 CLOSED.append(True)
             def plan(self, style, lyrics, *, cancelled, on_token, **kwargs):
@@ -102,7 +102,7 @@ class StudioServerTests(unittest.TestCase):
             (models / name).mkdir(parents=True)
             (models / name / 'weights_manifest.json').write_text('{}')
         cls.downloads = Path(cls.folder.name) / 'Downloads'
-        os.environ.update(OPENCORE_MUSIC_HOME=str(root), YUE2_MODELS=str(models), YUE2_DOWNLOADS=str(cls.downloads))
+        os.environ.update(OPENCORE_HOME=str(root / 'OpenCore'), OPENCORE_MUSIC_HOME=str(root), YUE2_MODELS=str(models), YUE2_DOWNLOADS=str(cls.downloads))
         sys.path[:0] = [str(root / 'src'), str(STUDIO)]
         import music_host
         spec = importlib.util.spec_from_file_location('opencore_test_server', HERE / 'studio_server.py')
@@ -162,6 +162,31 @@ class StudioServerTests(unittest.TestCase):
         status, page = self.request('GET', '/')
         self.assertEqual(status, 200)
         self.assertIn(b'<html', page[:2000].lower())
+
+    def test_goldhub_checkpoint_and_preset_keep_the_same_model(self):
+        model = self.server.FTW_MODEL
+        settings = self.song(model_id=model, takes=1)
+        self.assertEqual(self.request('POST', '/api/generate', settings)[0], 409)
+        model_dir, decoder = self.server.model_paths(model)
+        for directory, files in (
+            (model_dir, ('weights_manifest.json', 'model.safetensors', 'config.json', 'qwen.tiktoken')),
+            (decoder, ('weights_manifest.json', 'model.safetensors', 'config.json')),
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
+            for filename in files:
+                (directory / filename).touch()
+        _, info = self.request('GET', '/api/info')
+        self.assertEqual({row['id'] for row in info['song_models'] if row['installed']},
+                         {model, self.server.BASE_MODEL})
+        self.assertEqual(self.request('POST', '/api/presets', {'name': 'Goldhub', 'settings': settings})[0], 200)
+        self.assertEqual(self.request('GET', '/api/presets')[1]['Goldhub'], settings)
+        preset_file = self.root / 'studio-output' / '_presets.json'
+        self.assertEqual(json.loads(preset_file.read_text(encoding='utf-8'))['Goldhub']['model_id'], model)
+        status, started = self.request('POST', '/api/generate', settings)
+        self.assertEqual(status, 200, started)
+        self.assertEqual(self.wait_idle()['status'], 'done')
+        self.assertEqual(self.fake.CREATED[-1]['model_dir'], model_dir.name)
+        self.assertEqual(self.request('POST', '/api/presets', {'name': 'Goldhub', 'settings': None})[1], {})
 
     def test_song_takes_are_saved_listed_served_and_downloadable(self):
         status, started = self.request('POST', '/api/generate', self.song())

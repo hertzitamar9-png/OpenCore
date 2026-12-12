@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "runtimeVersion": "yue2-0.1.6-opencore-1",
+  "runtimeVersion": "yue2-0.1.6-opencore-2",
   "source": {
     "repository": "https://github.com/multimodal-art-projection/YuE",
     "commit": "1116bea76032bee5668e5f097294d082fa0b84f0",

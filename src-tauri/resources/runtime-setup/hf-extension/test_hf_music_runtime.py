@@ -107,10 +107,14 @@ class MusicRuntimeTests(unittest.TestCase):
         receipt = json.loads((self.root / 'studio' / music.RECEIPT_NAME).read_text(encoding='utf-8'))
         self.assertEqual(receipt['variant'], 'cpu')
         pip = [call for call in self.calls if 'pip' in call and 'install' in call]
-        self.assertIn('torch==2.10.0+cpu', pip[0])
-        self.assertIn('https://download.pytorch.org/whl/cpu', pip[0])
+        self.assertIn(f'pip=={music.PIP_VERSION}', pip[0])
+        self.assertIn('--resume-retries', pip[1])
+        self.assertEqual(pip[1][pip[1].index('--timeout') + 1], '120')
+        self.assertIn('torch==2.10.0+cpu', pip[1])
+        self.assertIn('https://download.pytorch.org/whl/cpu', pip[1])
         self.assertTrue(all('--only-binary=:all:' in call for call in pip))
-        self.assertIn('transformers==4.57.6', pip[1])
+        self.assertIn('transformers==4.57.6', pip[2])
+        self.assertTrue((self.root / 'studio' / 'music_index.html').is_file())
 
     @unittest.skipUnless(os.name == 'nt', 'Windows installer')
     def test_checksum_mismatch_fails_closed(self):

@@ -183,6 +183,8 @@ def append_requested(entries, manifest, snapshots):
                     entry['memoryMode']='echo'
                     defaults=generation_defaults(original)
                     if defaults:entry['generationDefaults']={**defaults,**entry.get('generationDefaults',{})}
+                if entry['category'] == 'music':
+                    entry.update(supportsTextChat=False, inputModalities=['text'], outputModalities=['audio'])
                 if source.get('runtimeReason'):
                     entry['runtime'].update(adapter=None, reason=source['runtimeReason'])
                     if entry.get('haruRuntime'):

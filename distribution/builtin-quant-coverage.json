@@ -2,7 +2,7 @@
   "schema": 1,
   "requirement": "At least five distinct named published packages per built-in checkpoint",
   "allModelsMeetMinimum": false,
-  "families": 618,
+  "families": 620,
   "withFive": 241,
   "models": [
     {
@@ -5191,6 +5191,15 @@
       ]
     },
     {
+      "id": "yue2-rs-ftw-4-6b",
+      "label": "YuE2 RS FTW 4.6B",
+      "category": "music",
+      "quantizations": 0,
+      "readyToInstallChoices": false,
+      "source": "native catalog",
+      "repositories": []
+    },
+    {
       "id": "local-nanbeige-extreme",
       "label": "Nanbeige Extreme",
       "category": "text",
@@ -6356,6 +6365,17 @@
       "source": "bundled packages",
       "repositories": [
         "openbmb/VoxCPM2"
+      ]
+    },
+    {
+      "id": "publisher-yue2-rs-ftw-4-6b",
+      "label": "YuE2 RS FTW 4.6B",
+      "category": "music",
+      "quantizations": 4,
+      "readyToInstallChoices": false,
+      "source": "bundled packages",
+      "repositories": [
+        "goldhub/YuE2-RS-FTW-4.6B"
       ]
     },
     {

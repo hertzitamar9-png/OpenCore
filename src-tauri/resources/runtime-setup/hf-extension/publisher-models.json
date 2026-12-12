@@ -187398,6 +187398,376 @@
       ]
     },
     {
+      "id": "hf-00f83840a269955ef8d054fa",
+      "variantKey": "gguf:YuE2-RS-FTW-4.6B-Q6_K.gguf",
+      "repository": "goldhub/YuE2-RS-FTW-4.6B",
+      "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+      "format": "gguf",
+      "quantization": "Q6_K",
+      "subdirectory": "",
+      "category": "music",
+      "files": [
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "LICENSE",
+          "bytes": 20850,
+          "sha256": null,
+          "gitBlobSha1": "7cdbe0b482f604a06a0988dad8877ae8d9257f7d",
+          "role": "support",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "YuE2-RS-FTW-4.6B-Q6_K.gguf",
+          "bytes": 3769449792,
+          "sha256": "45ace6c6c502cbb09347c5add901b7d078e9625ff9a5f37c00ee4a2bac752720",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "bytes": 3769470642,
+      "installable": true,
+      "status": "not-installed",
+      "sourceUrl": "https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B",
+      "gated": false,
+      "runtime": {
+        "adapter": null,
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "GGUF downloads require a YuE2-compatible player such as Ruach Studio 2.1+ with a YuE2 audio decoder."
+      },
+      "familyId": "publisher-yue2-rs-ftw-4-6b",
+      "familyLabel": "YuE2 RS FTW 4.6B",
+      "originalRepository": "goldhub/YuE2-RS-FTW-4.6B",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "music",
+      "builtInDescription": "Goldhub’s 38-layer YuE2 checkpoint generates songs from lyrics and musical prompts. Licensed CC BY-NC-SA 4.0.",
+      "contextTokens": 8192,
+      "license": "cc-by-nc-sa-4.0",
+      "name": "YuE2 RS FTW 4.6B · Q6_K",
+      "supportsTextChat": false,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "catalogOrder": 1,
+      "outputsText": false,
+      "supportsTextGeneration": false,
+      "operatingModes": [],
+      "modeAvailability": [
+        {
+          "id": "native",
+          "scope": "pipeline",
+          "contextTokens": null,
+          "supported": false,
+          "reason": "GGUF downloads require a YuE2-compatible player such as Ruach Studio 2.1+ with a YuE2 audio decoder."
+        },
+        {
+          "id": "echo",
+          "scope": "text",
+          "contextTokens": null,
+          "supported": false,
+          "reason": "ECHO requires an integrated pipeline tool or a conversational text-generation interface for this architecture."
+        }
+      ]
+    },
+    {
+      "id": "hf-a33f751c255e1f8a0f49933e",
+      "variantKey": "gguf:YuE2-RS-FTW-4.6B-Q8_0.gguf",
+      "repository": "goldhub/YuE2-RS-FTW-4.6B",
+      "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+      "format": "gguf",
+      "quantization": "Q8_0",
+      "subdirectory": "",
+      "category": "music",
+      "files": [
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "LICENSE",
+          "bytes": 20850,
+          "sha256": null,
+          "gitBlobSha1": "7cdbe0b482f604a06a0988dad8877ae8d9257f7d",
+          "role": "support",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "YuE2-RS-FTW-4.6B-Q8_0.gguf",
+          "bytes": 4880144704,
+          "sha256": "58705d9cbb406b136275850a6a8d51a95c9d65f34941644b2f74573b13da1785",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "bytes": 4880165554,
+      "installable": true,
+      "status": "not-installed",
+      "sourceUrl": "https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B",
+      "gated": false,
+      "runtime": {
+        "adapter": null,
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "GGUF downloads require a YuE2-compatible player such as Ruach Studio 2.1+ with a YuE2 audio decoder."
+      },
+      "familyId": "publisher-yue2-rs-ftw-4-6b",
+      "familyLabel": "YuE2 RS FTW 4.6B",
+      "originalRepository": "goldhub/YuE2-RS-FTW-4.6B",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "music",
+      "builtInDescription": "Goldhub’s 38-layer YuE2 checkpoint generates songs from lyrics and musical prompts. Licensed CC BY-NC-SA 4.0.",
+      "contextTokens": 8192,
+      "license": "cc-by-nc-sa-4.0",
+      "name": "YuE2 RS FTW 4.6B · Q8_0",
+      "supportsTextChat": false,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "catalogOrder": 1,
+      "outputsText": false,
+      "supportsTextGeneration": false,
+      "operatingModes": [],
+      "modeAvailability": [
+        {
+          "id": "native",
+          "scope": "pipeline",
+          "contextTokens": null,
+          "supported": false,
+          "reason": "GGUF downloads require a YuE2-compatible player such as Ruach Studio 2.1+ with a YuE2 audio decoder."
+        },
+        {
+          "id": "echo",
+          "scope": "text",
+          "contextTokens": null,
+          "supported": false,
+          "reason": "ECHO requires an integrated pipeline tool or a conversational text-generation interface for this architecture."
+        }
+      ]
+    },
+    {
+      "id": "hf-c2f656fe31dcdf0ec9d41a53",
+      "variantKey": "gguf:YuE2-RS-FTW-4.6B-BF16.gguf",
+      "repository": "goldhub/YuE2-RS-FTW-4.6B",
+      "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+      "format": "gguf",
+      "quantization": "BF16",
+      "subdirectory": "",
+      "category": "music",
+      "files": [
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "LICENSE",
+          "bytes": 20850,
+          "sha256": null,
+          "gitBlobSha1": "7cdbe0b482f604a06a0988dad8877ae8d9257f7d",
+          "role": "support",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "YuE2-RS-FTW-4.6B-BF16.gguf",
+          "bytes": 9179529344,
+          "sha256": "9cc8ee351c25691dcdadb00463213c19778b95955d7fa9ce81c70482710792ab",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "bytes": 9179550194,
+      "installable": true,
+      "status": "not-installed",
+      "sourceUrl": "https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B",
+      "gated": false,
+      "runtime": {
+        "adapter": null,
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "GGUF downloads require a YuE2-compatible player such as Ruach Studio 2.1+ with a YuE2 audio decoder."
+      },
+      "familyId": "publisher-yue2-rs-ftw-4-6b",
+      "familyLabel": "YuE2 RS FTW 4.6B",
+      "originalRepository": "goldhub/YuE2-RS-FTW-4.6B",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "music",
+      "builtInDescription": "Goldhub’s 38-layer YuE2 checkpoint generates songs from lyrics and musical prompts. Licensed CC BY-NC-SA 4.0.",
+      "contextTokens": 8192,
+      "license": "cc-by-nc-sa-4.0",
+      "name": "YuE2 RS FTW 4.6B · BF16",
+      "supportsTextChat": false,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "catalogOrder": 1,
+      "outputsText": false,
+      "supportsTextGeneration": false,
+      "operatingModes": [],
+      "modeAvailability": [
+        {
+          "id": "native",
+          "scope": "pipeline",
+          "contextTokens": null,
+          "supported": false,
+          "reason": "GGUF downloads require a YuE2-compatible player such as Ruach Studio 2.1+ with a YuE2 audio decoder."
+        },
+        {
+          "id": "echo",
+          "scope": "text",
+          "contextTokens": null,
+          "supported": false,
+          "reason": "ECHO requires an integrated pipeline tool or a conversational text-generation interface for this architecture."
+        }
+      ]
+    },
+    {
+      "id": "hf-9648515ff264212139a17d8a",
+      "variantKey": "safetensors:model.safetensors",
+      "repository": "goldhub/YuE2-RS-FTW-4.6B",
+      "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+      "format": "safetensors",
+      "quantization": "BF16 Safetensors",
+      "subdirectory": "",
+      "category": "music",
+      "files": [
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "LICENSE",
+          "bytes": 20850,
+          "sha256": null,
+          "gitBlobSha1": "7cdbe0b482f604a06a0988dad8877ae8d9257f7d",
+          "role": "support",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "config.json",
+          "bytes": 958,
+          "sha256": null,
+          "gitBlobSha1": "3c2fef107dab8d43bf7dbca45aa2544ab3b0133c",
+          "role": "support",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "generation_config.json",
+          "bytes": 204,
+          "sha256": null,
+          "gitBlobSha1": "041d89f512a1b79c13e1a3dee54b5a9bc7c26cad",
+          "role": "support",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "model.safetensors",
+          "bytes": 9274907648,
+          "sha256": "c996d2905b2e7971e362a615dcdd152cf5cd51e19588f6658bca6068bd2079ae",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "qwen.tiktoken",
+          "bytes": 2561218,
+          "sha256": null,
+          "gitBlobSha1": "9b9b0e0416d84d7c88333eb261c77e5fe2d7f7be",
+          "role": "support",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "weights_manifest.json",
+          "bytes": 178,
+          "sha256": null,
+          "gitBlobSha1": "fe9b0b9052bd6accf253637445bed4e298ae418b",
+          "role": "support",
+          "pinned": true
+        },
+        {
+          "repository": "goldhub/YuE2-RS-FTW-4.6B",
+          "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+          "filename": "yue2_generation_config.json",
+          "bytes": 466,
+          "sha256": null,
+          "gitBlobSha1": "f8214009f5bb5425319e4519b12e4853ad72acf3",
+          "role": "support",
+          "pinned": true
+        }
+      ],
+      "bytes": 9277491522,
+      "installable": true,
+      "status": "not-installed",
+      "sourceUrl": "https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B",
+      "gated": false,
+      "runtime": {
+        "adapter": null,
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "The BF16 checkpoint requires a YuE2 Python runtime with its audio decoder."
+      },
+      "familyId": "publisher-yue2-rs-ftw-4-6b",
+      "familyLabel": "YuE2 RS FTW 4.6B",
+      "originalRepository": "goldhub/YuE2-RS-FTW-4.6B",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "music",
+      "builtInDescription": "Goldhub’s 38-layer YuE2 checkpoint generates songs from lyrics and musical prompts. Licensed CC BY-NC-SA 4.0.",
+      "contextTokens": 8192,
+      "license": "cc-by-nc-sa-4.0",
+      "name": "YuE2 RS FTW 4.6B · BF16 Safetensors",
+      "supportsTextChat": false,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "catalogOrder": 1,
+      "outputsText": false,
+      "supportsTextGeneration": false,
+      "operatingModes": [],
+      "modeAvailability": [
+        {
+          "id": "native",
+          "scope": "pipeline",
+          "contextTokens": null,
+          "supported": false,
+          "reason": "The BF16 checkpoint requires a YuE2 Python runtime with its audio decoder."
+        },
+        {
+          "id": "echo",
+          "scope": "text",
+          "contextTokens": null,
+          "supported": false,
+          "reason": "ECHO requires an integrated pipeline tool or a conversational text-generation interface for this architecture."
+        }
+      ]
+    },
+    {
       "id": "hf-fb2896e0aa90d2a70233940c",
       "repository": "Zyphra/ZONOS3-Mini",
       "revision": "24f39592cf5521d675d96db41fc379af3ad369be",

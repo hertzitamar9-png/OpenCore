@@ -1,3 +1,4 @@
+.app-window-frame[class*="app-effect-"] { position: relative; }
 .app-effect-barrel_roll { animation: opencore-roll 950ms cubic-bezier(.22,.7,.3,1) both; }
 .app-effect-tilt { animation: opencore-tilt 950ms ease-in-out both; }
 .app-effect-pulse { animation: opencore-pulse 950ms ease-in-out both; }

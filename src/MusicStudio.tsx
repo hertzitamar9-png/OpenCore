@@ -5,10 +5,10 @@ export function MusicStudio({ runtimeActive, onNotice }: { runtimeActive: boolea
   const [status, setStatus] = useState<api.MusicStudioStatus>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [model,setModel]=useState<api.InstalledModel>();
+  const [models,setModels]=useState<api.InstalledModel[]>([]);
   const upgrading = useRef(false);
   const upgradeAttempted = useRef(false);
-  useEffect(()=>{const refresh=async()=>{try {setModel((await api.modelLibrary()).models.find(m=>m.id==='yue2'));}catch{}};void refresh();const timer=setInterval(()=>void refresh(),3000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{const refresh=async()=>{try {setModels((await api.modelLibrary()).models.filter(model => model.id === 'yue2' || model.id === 'yue2-rs-ftw-4-6b'));}catch{}};void refresh();const timer=setInterval(()=>void refresh(),3000);return()=>clearInterval(timer);},[]);
   const refresh = async () => {
     if (upgrading.current) return;
     try {
@@ -35,7 +35,10 @@ export function MusicStudio({ runtimeActive, onNotice }: { runtimeActive: boolea
       <button onClick={() => void refresh()} aria-label="Refresh Music Studio"><RefreshCw size={16} /></button>
       {status?.installed && <button onClick={() => void api.openLocalPath(status.folder).catch(cause => onNotice(String(cause)))}><FolderOpen size={16} /> Open folder</button>}
     </div></header>}
-    {!embedded && model && !model.installed && <button disabled={busy || runtimeActive} onClick={()=>{setBusy(true);void api.installModel('yue2').catch(cause=>setError(String(cause))).finally(()=>setBusy(false));}}>{model.externalManaged?'Use existing YuE2 weights':'Download YuE2 model'}</button>}
+    {!embedded && models.filter(model => !model.installed).map(model => <button key={model.id} disabled={busy || runtimeActive} onClick={() => {
+      setBusy(true);
+      void api.installModel(model.id).catch(cause => setError(String(cause))).finally(() => setBusy(false));
+    }}>{model.externalManaged ? 'Use existing YuE2 weights' : `Download ${model.label}`}</button>)}
     {runtimeActive && <p className="model-library-note">Studio jobs switch models automatically after chat finishes. Stop the chat model before generating through the advanced YuE2 interface.</p>}
     {(error || status?.error) && <p role="alert">{error || status?.error}</p>}
     {status?.running && status.integrationCurrent === false && <button disabled={busy} onClick={()=>void start()}>{busy?'Updating Music Studio controls…':'Update Music Studio controls'}</button>}

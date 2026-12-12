@@ -30,7 +30,11 @@ SERVER_VERSION = 1
 ROOT = Path(os.environ.get("OPENCORE_MUSIC_HOME") or Path(__file__).resolve().parents[1])
 OUTPUT = ROOT / "studio-output"
 APP_PREFS = OUTPUT / "_app.json"
+_PRESET_LOCK = threading.RLock()
 MODEL_NAME, VAE_NAME = "YuE2-3B", "YuE2-Vae"
+BASE_MODEL = "yue2"
+FTW_MODEL = "yue2-rs-ftw-4-6b"
+MODEL_LABELS = {BASE_MODEL: "YuE2", FTW_MODEL: "YuE2 RS FTW 4.6B"}
 SAMPLING_FIELDS = {"temperature": float, "top_p": float, "top_k": int, "repetition_penalty": float,
                    "penalty_window": int, "min_tokens": int, "max_tokens": int}
 SERVED_SUFFIXES = {".flac": "audio/flac", ".wav": "audio/wav", ".json": "application/json", ".abc": "text/plain; charset=utf-8",
@@ -113,9 +117,42 @@ def models_dir():
     return Path(configured) if configured else ROOT / "models"
 
 
-def weights_present():
-    base = models_dir()
-    return all((base / name / "weights_manifest.json").is_file() for name in (MODEL_NAME, VAE_NAME))
+def model_id(value):
+    if value is None:
+        return BASE_MODEL
+    if not isinstance(value, str) or value not in MODEL_LABELS:
+        raise ValueError("Choose a supported YuE2 song model")
+    return value
+
+
+def model_paths(model):
+    if model == BASE_MODEL:
+        base = models_dir()
+        return base / MODEL_NAME, base / VAE_NAME
+    home = Path(os.environ.get("OPENCORE_HOME") or (Path(os.environ.get("USERPROFILE") or ROOT.parent) / "OpenCore"))
+    base = home / "models" / "music"
+    backbone = base / "YuE2-RS-FTW-4.6B"
+    if (backbone / "model.safetensors").is_file():
+        return backbone, base / VAE_NAME
+    # The earlier publisher catalog installed the same checkpoint in the Hub.
+    previous = home / "models" / "hub" / "hf-9648515ff264212139a17d8a"
+    receipt = read_json(previous / "install-receipt.json") or {}
+    if (receipt.get("repository"), receipt.get("revision")) == (
+        "goldhub/YuE2-RS-FTW-4.6B", "fd16c31b35e210f4f031191b7fa5ced7b9109826"
+    ):
+        return previous, models_dir() / VAE_NAME
+    return backbone, base / VAE_NAME
+
+
+def weights_present(model=BASE_MODEL):
+    paths = model_paths(model)
+    if model == BASE_MODEL:
+        return all((directory / "weights_manifest.json").is_file() for directory in paths)
+    backbone, decoder = paths
+    return all((directory / filename).is_file() for directory, filenames in (
+        (backbone, ("weights_manifest.json", "config.json", "qwen.tiktoken", "model.safetensors")),
+        (decoder, ("weights_manifest.json", "config.json", "model.safetensors")),
+    ) for filename in filenames)
 
 
 def hardware():
@@ -153,11 +190,40 @@ def app_prefs():
     return read_json(APP_PREFS) or {}
 
 
+def saved_presets():
+    value = read_json(OUTPUT / "_presets.json")
+    return value if isinstance(value, dict) else {}
+
+
+def update_preset(data):
+    name = data.get("name")
+    settings = data.get("settings")
+    if not isinstance(name, str) or not name.strip() or len(name) > 80:
+        raise ValueError("Enter a preset name of up to 80 characters")
+    if settings is not None:
+        if not isinstance(settings, dict):
+            raise ValueError("Preset settings must be an object")
+        model_id(settings.get("model_id"))
+    with _PRESET_LOCK:
+        presets = saved_presets()
+        if settings is None:
+            presets.pop(name, None)
+        else:
+            presets[name] = settings
+        if len(presets) > 100 or len(json.dumps(presets, ensure_ascii=False).encode("utf-8")) > BODY_LIMIT:
+            raise ValueError("Preset storage is full. Delete an existing preset before saving.")
+        write_json(OUTPUT / "_presets.json", presets)
+        return presets
+
+
 def info():
     found = hardware()
     return {"server": SERVER_MARKER, "server_version": SERVER_VERSION, "defaults": defaults(),
             "model_loaded": _PIPE is not None, "output": str(OUTPUT), "models": str(models_dir()),
-            "weights_present": weights_present(), "tokens_per_second": app_prefs().get("tokens_per_second"),
+            "weights_present": weights_present(),
+            "song_models": [{"id": identity, "label": label, "installed": weights_present(identity)}
+                            for identity, label in MODEL_LABELS.items()],
+            "tokens_per_second": app_prefs().get("tokens_per_second"),
             "device": found["device"], "gpu": found["gpu"], "vram_gib": found["vram_gib"], "hardware_note": found["note"]}
 
 
@@ -190,22 +256,23 @@ def unload_model():
 
 def get_pipe(memory):
     global _PIPE, _PIPE_KEY
+    model = model_id(memory.get("model_id")) if isinstance(memory, dict) else BASE_MODEL
     settings = memory_settings(memory)
-    key = json.dumps(settings, sort_keys=True)
+    key = (model, json.dumps(settings, sort_keys=True))
     with _PIPE_LOCK:
         if _PIPE is not None and _PIPE_KEY == key:
             return _PIPE
+        if not weights_present(model):
+            raise FileNotFoundError(f"Download {MODEL_LABELS[model]} and its audio decoder from Models in OpenCore.")
         unload_model()
-        base = models_dir()
-        if not weights_present():
-            raise FileNotFoundError("The YuE2 model is not downloaded yet. Download it from Models in OpenCore, then try again.")
+        backbone, decoder = model_paths(model)
         from yue2.pipeline import YuE2Pipeline
         found = hardware()
         device = found["device"]
         vram = found["vram_gib"] or 0
         budget = max(vram, 4) if device in ("cuda", "xpu") else 24
         JOB.update(stage="Verifying and loading the YuE2 model", done=0, total=0, unit="")
-        _PIPE = YuE2Pipeline(base / MODEL_NAME, base / VAE_NAME, device=device, memory_budget_gib=budget,
+        _PIPE = YuE2Pipeline(backbone, decoder, device=device, memory_budget_gib=budget,
                              backend="torch" if device == "cuda" else "torch-eager",
                              vae_core_frames=settings["vae_core_frames"], quantization=settings["quantization"],
                              offload_ar=settings["offload_ar"],
@@ -261,7 +328,7 @@ def validate(data):
     seed = data.get("seed", 831001)
     seed = secrets.randbelow(2**31) if data.get("random_seed") is True or seed is None else _number(seed, int, "seed", 0, 2**62)
     cfg = data.get("cfg_scale")
-    return {"mode": mode, "title": str(data.get("title") or "").strip()[:120], "style": style, "lyrics": lyrics, "cot": cot,
+    return {"mode": mode, "model_id": model_id(data.get("model_id")), "title": str(data.get("title") or "").strip()[:120], "style": style, "lyrics": lyrics, "cot": cot,
             "instrumental": data.get("instrumental") is True, "abc": abc, "seed": seed,
             "random_seed": data.get("random_seed") is True,
             "takes": _number(data.get("takes", 1), int, "takes", 1, 8),
@@ -302,7 +369,7 @@ def run_job(request, directory):
 def _run_takes(request, directory, manifest, manifest_path):
     from yue2.protocol import GenerationConfig
     JOB.update(stage="Loading the YuE2 model")
-    pipe = get_pipe(request["memory"])
+    pipe = get_pipe(dict(request["memory"], model_id=request["model_id"]))
     base = GenerationConfig()
     pipe.generation_config = dataclasses.replace(base, ode_steps=request["ode_steps"] or base.ode_steps)
     limits = {"abc": request["abc_sampling"].get("max_tokens", base.abc.max_tokens),
@@ -423,6 +490,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_file(self, path):
         path = Path(path)
+        if path.name == "music_index.html":
+            managed_index = ROOT / "studio" / "music_index.html"
+            if managed_index.is_file():
+                path = managed_index
         if not path.is_file():
             return self.send_json({"error": "File not found"}, 404)
         kind = "text/html; charset=utf-8" if path.suffix.lower() == ".html" else SERVED_SUFFIXES.get(path.suffix.lower(), "application/octet-stream")
@@ -469,6 +540,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         try:
+            if path in ("/", "/index.html"):
+                return self.send_file(ROOT / "studio" / "music_index.html")
+            if path == "/api/presets":
+                return self.send_json(saved_presets())
             if path == "/api/info":
                 return self.send_json(info())
             if path == "/api/status":
@@ -495,8 +570,13 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError) as error:
             return self.send_json({"error": str(error)}, 400)
         try:
+            if path == "/api/presets":
+                return self.send_json(update_preset(data))
             if path == "/api/generate":
                 request = validate(data)
+                if not weights_present(request["model_id"]):
+                    label = MODEL_LABELS[request["model_id"]]
+                    return self.send_json({"error": f"Download {label} and its audio decoder from Models in OpenCore."}, 409)
                 with JOB.lock:
                     if JOB.snapshot().get("worker_active"):
                         return self.send_json({"error": "Music Studio is already generating."}, 409)
@@ -509,6 +589,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"run": run})
             if path == "/api/model/load":
                 memory = memory_settings(data.get("memory"))
+                memory["model_id"] = model_id(data.get("model_id"))
                 with JOB.lock:
                     JOB.begin(run=None, mode="load", stage="Loading the YuE2 model", done=0, total=0, started=time.time(), results=[])
                     threading.Thread(target=_standalone(load_model), args=(memory,), daemon=True, name="yue2-load").start()

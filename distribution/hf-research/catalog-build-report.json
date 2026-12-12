@@ -531,16 +531,17 @@
     "sage-a15-q6-k-mode-native",
     "tess-45-27b-mode-native",
     "tess-45-27b-q6-k-mode-native",
-    "tess-45-27b-q8-0-mode-native"
+    "tess-45-27b-q8-0-mode-native",
+    "yue2-rs-ftw-4-6b"
   ],
-  "artifactCount": 4042,
-  "modelCount": 2322,
-  "compactBytes": 6454055,
-  "nativeCatalogBytes": 4371582,
+  "artifactCount": 4049,
+  "modelCount": 2323,
+  "compactBytes": 6457699,
+  "nativeCatalogBytes": 4374749,
   "operatingProfileAliases": 68,
   "embeddedSlotBytes": 5256247,
-  "remainingSlotBytes": 884665,
-  "catalogSha256": "66dc629d9f45264322df93ddd58195e91c83ef695b5e168ca2e5f20be39615ef",
+  "remainingSlotBytes": 881498,
+  "catalogSha256": "5a85b85a8741584a9bcfaed4e24b71161483180a43b00d1071ce351243a7fb19",
   "runtimeReadiness": "Existing native-text/managed-transformers adapter patterns only; no requested weights downloaded or executed.",
   "accessObservation": {
     "KRAFTON/Raon-1-mini-preview-gguf": {
@@ -577,6 +578,11 @@
       "private": false,
       "gated": false,
       "revision": "6ec43e19b565fc8d560e2d04985d7724f20673bf"
+    },
+    "goldhub/YuE2-RS-FTW-4.6B": {
+      "private": false,
+      "gated": false,
+      "revision": "fd16c31b35e210f4f031191b7fa5ced7b9109826"
     },
     "ornith-ai/Ornith-1.5-122B": {
       "private": false,

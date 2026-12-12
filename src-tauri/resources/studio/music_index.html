@@ -75,6 +75,7 @@ pre.score{max-height:160px;overflow:auto;background:var(--field);border:1px soli
   <span class="hint" id="gpu">Connecting…</span>
   <span class="row" style="margin-left:auto">
     <select id="presetSelect" aria-label="Saved presets" style="width:auto"><option value="">Presets…</option></select>
+    <input id="presetName" aria-label="Preset name" placeholder="Preset name" maxlength="80" style="width:10em">
     <button class="small" id="presetSave">Save preset</button>
     <button class="small" id="presetDelete">Delete preset</button>
     <button class="small" id="resetAll">Reset to defaults</button>
@@ -85,6 +86,9 @@ pre.score{max-height:160px;overflow:auto;background:var(--field);border:1px soli
   <section>
     <div class="card">
       <h2>Song</h2>
+      <label class="lbl" for="songModel">Model</label>
+      <select id="songModel"><option value="yue2">YuE2</option></select>
+      <p class="hint" id="songModelStatus"></p>
       <label class="lbl" for="title">Title (used for the folder name)</label>
       <input type="text" id="title" placeholder="My song">
 
@@ -314,7 +318,7 @@ function uiState() {
 function collect(mode) {
   const cot = document.querySelector("input[name=cot]:checked").value;
   return {
-    mode, title: $("#title").value.trim(), style: $("#style").value, cot,
+    mode, model_id: $("#songModel").value, title: $("#title").value.trim(), style: $("#style").value, cot,
     lyrics: $("#instrumental").checked ? "[Instrumental]" : $("#lyrics").value,
     instrumental: $("#instrumental").checked,
     abc: $("#useScore").checked && cot !== "off" && mode === "song" ? $("#abc").value : "",
@@ -329,6 +333,10 @@ function collect(mode) {
 function apply(s) {
   if (!s) return;
   const ui = s.ui || {};
+  if ([...$("#songModel").options].some(option => option.value === (s.model_id || "yue2"))) {
+    $("#songModel").value = s.model_id || "yue2";
+    renderSongModels();
+  }
   $("#title").value = s.title || "";
   document.querySelectorAll(".chip[data-group]").forEach(chip => {
     const on = (ui.picked?.[chip.dataset.group] || []).includes(chip.dataset.item);
@@ -356,7 +364,9 @@ function apply(s) {
 function syncModeUi() {
   const off = document.querySelector("input[name=cot]:checked").value === "off";
   const running = lastStatus === "running" || lastWorkerActive || cancelPending;
-  $("#planBtn").disabled = off || running;
+  const missing = (INFO?.song_models || []).some(model => model.id === $("#songModel").value && !model.installed);
+  $("#go").disabled = running || missing;
+  $("#planBtn").disabled = off || running || missing;
   $("#useScore").disabled = off;
   $("#lyrics").disabled = $("#instrumental").checked;
   $("#cfg").disabled = $("#cfg_r").disabled = !$("#customCfg").checked;
@@ -365,7 +375,7 @@ function syncModeUi() {
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), {status: res.status});
   return data;
 }
 async function start(mode) {
@@ -490,8 +500,40 @@ async function loadHistory() {
   }
 }
 
-function presets() { try { return JSON.parse(localStorage.getItem("yue2-presets") || "{}"); } catch { return {}; } }
-function storePresets(p) { try { localStorage.setItem("yue2-presets", JSON.stringify(p)); } catch {} }
+let diskPresets = {};
+function legacyPresets() {
+  try { return JSON.parse(localStorage.getItem("yue2-presets") || "{}") || {}; } catch { return {}; }
+}
+function presets() { return Object.assign(Object.create(null), legacyPresets(), diskPresets); }
+async function updatePreset(name, settings) {
+  try {
+    diskPresets = await api("/api/presets", {name, settings});
+    if (settings === null) {
+      const local = legacyPresets();
+      if (Object.hasOwn(local, name)) {
+        delete local[name];
+        localStorage.setItem("yue2-presets", JSON.stringify(local));
+      }
+    }
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    const local = presets();
+    if (settings === null) delete local[name]; else local[name] = settings;
+    localStorage.setItem("yue2-presets", JSON.stringify(local));
+  }
+  renderPresets();
+}
+function renderSongModels() {
+  const models = INFO?.song_models;
+  if (!models?.length) return;
+  const select = $("#songModel");
+  const selected = select.value;
+  select.replaceChildren(...models.map(model => el("option", {value: model.id}, model.label)));
+  if (models.some(model => model.id === selected)) select.value = selected;
+  const current = models.find(model => model.id === select.value);
+  $("#songModelStatus").textContent = current?.installed ? "" : `Download ${current.label} in OpenCore’s Music workspace to generate with it.`;
+  syncModeUi();
+}
 function renderPresets() {
   const sel = $("#presetSelect");
   sel.replaceChildren(el("option", {value: ""}, "Presets…"), ...Object.keys(presets()).sort().map(n => el("option", {value: n}, n)));
@@ -500,14 +542,18 @@ async function refreshInfo() {
   try { INFO = await api("/api/info"); } catch { return; }
   $("#gpu").textContent = `Local music runtime · model ${INFO.model_loaded ? "loaded" : "loads on first generate"}`;
   $("#gpu").title = INFO.gpu ? `Detected hardware: ${INFO.gpu}${INFO.vram_gib ? ` · ${INFO.vram_gib} GB` : ""}` : "No supported GPU detected";
-  updateEstimate();
+  renderSongModels(); updateEstimate();
 }
 
 async function init() {
   try { INFO = await api("/api/info"); } catch (e) { $("#gpu").textContent = "Studio server is not running — start it with studio\\start.bat"; return; }
   buildControls();
+  renderSongModels();
   const defaults = collect("song");
-  refreshInfo(); renderPresets(); refreshStyle(); updateLyricStats(); syncModeUi();
+  refreshInfo(); renderPresets();
+  api("/api/presets").then(presets => { diskPresets = presets; renderPresets(); }).catch(() => {});
+  $("#songModel").addEventListener("change", renderSongModels);
+  window.addEventListener("focus", refreshInfo); refreshStyle(); updateLyricStats(); syncModeUi();
   ["useKey", "key", "useBpm", "bpm", "exclude", "extra", "instrumental"].forEach(id => $("#" + id).addEventListener("input", () => { refreshStyle(); syncModeUi(); }));
   $("#style").addEventListener("input", () => { manualStyle = true; $("#rebuild").hidden = false; });
   $("#rebuild").addEventListener("click", () => { manualStyle = false; $("#rebuild").hidden = true; refreshStyle(); });
@@ -525,16 +571,19 @@ async function init() {
     catch (error) { $("#error").textContent = `Could not release resources: ${error.message}`; }
   });
   $("#refresh").addEventListener("click", loadHistory);
-  $("#resetAll").addEventListener("click", () => { if (confirm("Reset every setting to the defaults?")) { apply({...defaults, ui: {}}); manualStyle = false; refreshStyle(); } });
-  $("#presetSave").addEventListener("click", () => {
-    const name = prompt("Preset name:"); if (!name) return;
-    const p = presets(); p[name] = collect("song"); storePresets(p); renderPresets(); $("#presetSelect").value = name;
+  $("#resetAll").addEventListener("click", () => { apply({...defaults, ui: {}}); manualStyle = false; refreshStyle(); });
+  $("#presetSave").addEventListener("click", async () => {
+    const name = $("#presetName").value.trim();
+    if (!name) { $("#presetName").focus(); $("#error").textContent = "Enter a preset name before saving."; return; }
+    try { await updatePreset(name, collect("song")); $("#presetSelect").value = name; $("#error").textContent = ""; }
+    catch (error) { $("#error").textContent = error.message; }
   });
-  $("#presetDelete").addEventListener("click", () => {
+  $("#presetDelete").addEventListener("click", async () => {
     const name = $("#presetSelect").value; if (!name) return;
-    const p = presets(); delete p[name]; storePresets(p); renderPresets();
+    try { await updatePreset(name, null); }
+    catch (error) { $("#error").textContent = error.message; }
   });
-  $("#presetSelect").addEventListener("change", (e) => { const p = presets()[e.target.value]; if (p) apply(p); });
+  $("#presetSelect").addEventListener("change", (e) => { const p = presets()[e.target.value]; if (p) { $("#presetName").value = e.target.value; apply(p); } });
   document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "Enter" && !$("#go").disabled) start("song"); });
   loadHistory(); poll();
 }

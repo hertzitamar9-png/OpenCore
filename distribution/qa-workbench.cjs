@@ -17,7 +17,7 @@ fixtureCode = fixtureCode.replace("else if(command==='workspace_files')",
   "else if(command==='workspace_files')");
 fixtureCode += `(async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const browser=await chromium.launch({headless:true,args:['--mute-audio']});
+  const browser=await chromium.launch({headless:true,args:['--mute-audio'],executablePath:process.env.OPENCORE_CHROMIUM||undefined});
   const page=await browser.newPage({viewport:{width:1366,height:850}});
   const errors=[];
   try{
@@ -44,6 +44,18 @@ fixtureCode += `(async()=>{
     await nav.getByRole('button',{name:'Settings',exact:true}).click();
     const categories=page.getByRole('navigation',{name:'Settings categories'});
     await categories.getByRole('button',{name:/Tools/}).click();
+    await categories.getByRole('button',{name:'Appearance',exact:true}).click();
+    const previews=page.getByRole('group',{name:'Preview Easter eggs'});
+    for(const [label, name] of Object.entries({'Barrel roll':'barrel_roll',Tilt:'tilt',Constellation:'constellation',Confetti:'confetti',Pulse:'pulse',Bounce:'bounce',Glow:'glow',Ripple:'ripple',Spotlight:'spotlight',Dance:'dance'})){
+      await previews.getByRole('button',{name:label,exact:true}).click();
+      const frame=page.locator('.app-window-frame.app-effect-'+name);
+      await frame.waitFor({state:'attached'});
+      const pseudo=['constellation','confetti','ripple','spotlight'].includes(name)?'::after':null;
+      assert.match(await frame.evaluate((element, pseudo)=>getComputedStyle(element,pseudo).animationName,pseudo),/^opencore-/);
+    }
+    await page.locator('.app-effect-dance .app-effect-symbol').waitFor();
+
+    await categories.getByRole('button',{name:/Tools/}).click();
     await page.getByRole('button',{name:'Add MCP server',exact:true}).click();
     assert.equal(await page.getByLabel('Server URL').inputValue(),'');
     await page.getByLabel('Server name').fill('qa-tool');
@@ -57,6 +69,12 @@ fixtureCode += `(async()=>{
     await page.evaluate(()=>fixture.accountReady=true);
     await page.getByRole('button',{name:'Retry loading account'}).click();
     await page.getByRole('heading',{name:'QA Account',exact:true}).waitFor({timeout:7000});
+    await page.setViewportSize({width:360,height:780});
+    await nav.getByRole('button',{name:'Conversations',exact:true}).click();
+    const effort=page.locator('.chat-composer .effort-trigger');
+    await effort.waitFor();
+    assert.equal(await effort.evaluate(button=>getComputedStyle(button).fontSize),'0px');
+    assert.equal(await effort.evaluate(button=>[...button.children].filter(child=>getComputedStyle(child).display!=='none').length),1);
     assert.deepEqual(errors,[]);
     console.log('PASS packaged barrel roll, persisted MCP connection and bounded account retry');
   }catch(error){
