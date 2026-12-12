@@ -120,6 +120,8 @@ class MeetingJobs:
                     (env / 'ready').touch()
                 subprocess.run([str(python), str(Path(__file__).resolve()), str(folder)], **options)
         except Exception:
+            if json.loads(receipt.read_text(encoding='utf-8')).get('phase') == 'failed':
+                return
             atomic_json(receipt, {**state, 'phase': 'failed',
                                   'error': 'VibeVoice could not finish on the PC. See worker.log in the meeting job folder.'})
 
@@ -194,4 +196,17 @@ def transcribe(folder):
 
 
 if __name__ == '__main__':
-    transcribe(Path(sys.argv[1]))
+    job_folder = Path(sys.argv[1])
+    try:
+        transcribe(job_folder)
+    except Exception as error:
+        if isinstance(error, (ValueError, RuntimeError)):
+            detail = str(error)
+            if 'out of memory' in detail.lower() or 'dispatched on the CPU' in detail:
+                detail = 'There is not enough free GPU memory. Close GPU-heavy apps and retry with 4-bit NF4.'
+            elif len(detail) > 500:
+                detail = 'VibeVoice could not finish. See worker.log in the meeting job folder.'
+            state_file = job_folder / 'state.json'
+            state = json.loads(state_file.read_text(encoding='utf-8'))
+            atomic_json(state_file, {**state, 'phase': 'failed', 'error': detail})
+        raise
