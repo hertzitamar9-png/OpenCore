@@ -148,6 +148,7 @@ def format_part(rows, index, length):
 
 def transcribe(folder):
     import imageio_ffmpeg
+    import numpy as np
     import torch
     from transformers import AutoProcessor, BitsAndBytesConfig, VibeVoiceAsrForConditionalGeneration
 
@@ -182,7 +183,8 @@ def transcribe(folder):
         atomic_json(receipt, {**state, 'phase': 'transcribing', 'part': index + 1, 'total': len(chunks)})
         with wave.open(str(chunk)) as wav:
             length = wav.getnframes() / wav.getframerate()
-        inputs = processor.apply_transcription_request(audio=str(chunk)).to(model.device, model.dtype)
+            samples = np.frombuffer(wav.readframes(wav.getnframes()), dtype='<i2').astype(np.float32) / 32768.0
+        inputs = processor.apply_transcription_request(audio=samples).to(model.device, model.dtype)
         with torch.inference_mode():
             output = model.generate(**inputs, max_new_tokens=4096, do_sample=False)
         rows = processor.decode(output[:, inputs['input_ids'].shape[1]:], return_format='parsed')[0]
