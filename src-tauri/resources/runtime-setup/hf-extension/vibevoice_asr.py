@@ -30,6 +30,37 @@ REVISIONS = {
 MAX_UPLOAD = 1024 * 1024 * 1024
 PART_BYTES = 512 * 1024
 PART_SECONDS = 180
+RUNNING = ('preparing', 'loading', 'transcribing')
+
+
+def process_alive(pid):
+    """True when a process with this id is running. Never signals the process."""
+    if type(pid) is not int or pid <= 0:
+        return False
+    if os.name == 'nt':
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def worker_alive(folder):
+    """A worker keeps running when OpenCore restarts; its pid file says so."""
+    try:
+        return process_alive(int((Path(folder) / 'worker.pid').read_text(encoding='ascii')))
+    except (OSError, ValueError):
+        return False
 
 
 class MeetingJobs:
@@ -70,7 +101,7 @@ class MeetingJobs:
                     raise ValueError('Wait for the transcript to finish')
                 return {'data': base64.b64encode(docx(state['text'])).decode('ascii')}
             if action == 'status':
-                if state['phase'] in ('preparing', 'loading', 'transcribing') and not self.worker:
+                if state['phase'] in RUNNING and not (self.worker and self.worker.is_alive()) and not worker_alive(folder):
                     state.update(phase='failed', error='OpenCore restarted before this meeting finished.')
                     atomic_json(receipt, state)
                 return state
@@ -101,7 +132,7 @@ class MeetingJobs:
                 return {'offset': offset + len(data)}
             if action != 'start' or offset != state['size']:
                 raise ValueError('Upload is incomplete')
-            if self.worker and self.worker.is_alive():
+            if (self.worker and self.worker.is_alive()) or any(worker_alive(path.parent) for path in self.root.glob('*/worker.pid')):
                 raise ValueError('Another meeting is processing on the PC. Try again when it finishes.')
             state = {key: state[key] for key in ('size', 'model')}
             atomic_json(receipt, {**state, 'phase': 'preparing'})
@@ -279,6 +310,8 @@ def transcribe(folder):
 
 if __name__ == '__main__':
     job_folder = Path(sys.argv[1])
+    pid_file = job_folder / 'worker.pid'
+    pid_file.write_text(str(os.getpid()), encoding='ascii')
     try:
         transcribe(job_folder)
     except Exception as error:
@@ -294,3 +327,5 @@ if __name__ == '__main__':
             state = json.loads(state_file.read_text(encoding='utf-8'))
             atomic_json(state_file, {**state, 'phase': 'failed', 'error': detail})
         raise
+    finally:
+        pid_file.unlink(missing_ok=True)

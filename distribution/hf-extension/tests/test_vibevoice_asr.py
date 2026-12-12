@@ -1,4 +1,5 @@
 import base64
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -23,7 +24,25 @@ class MeetingTests(unittest.TestCase):
                 self.assertEqual(jobs.handle('start', job), {'phase': 'preparing'})
                 jobs.worker.join()
                 worker.assert_called_once()
-            self.assertEqual(jobs.handle('status', job)['phase'], 'preparing')
+            # The mocked worker ended without finishing, so the job is reported as failed.
+            self.assertEqual(jobs.handle('status', job)['phase'], 'failed')
+
+    def test_worker_that_outlives_a_restart_keeps_its_job_and_blocks_another(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = base64.b64encode(b'ab').decode()
+            first = MeetingJobs(directory)
+            running = first.handle('begin', {'model': 'nf4', 'size': 2})
+            folder = Path(directory) / 'speech' / 'meetings' / running['id']
+            (folder / 'state.json').write_text('{"phase": "transcribing", "part": 3, "total": 9, "size": 2, "model": "nf4"}', encoding='utf-8')
+            (folder / 'worker.pid').write_text(str(os.getpid()), encoding='ascii')
+            restarted = MeetingJobs(directory)  # a new bridge after OpenCore restarts
+            self.assertEqual(restarted.handle('status', running)['phase'], 'transcribing')
+            other = restarted.handle('begin', {'model': 'nf4', 'size': 2})
+            restarted.handle('append', {**other, 'offset': 0, 'data': data})
+            with self.assertRaisesRegex(ValueError, 'Another meeting'):
+                restarted.handle('start', other)
+            (folder / 'worker.pid').unlink()
+            self.assertEqual(restarted.handle('status', running)['phase'], 'failed')
 
     def test_timestamp_is_relative_to_original_recording(self):
         segments = [{'Start': 1, 'End': 2, 'Speaker': 0, 'Content': 'שלום'}]
