@@ -1699,11 +1699,6 @@ class BridgeHandler(BaseHTTPRequestHandler):
             raise ValueError("Query parameters are not accepted")
         route = path[4:] if path.startswith("/api/") else path
         state = self.server.state
-        if (state.root / 'runtime-setup' / 'device-only').is_file():
-            if route == '/remote/status':
-                return self._send(200, {'enabled': False, 'relay': False, 'network': 'off'})
-            if route.startswith(('/remote/', '/mobile/host/')):
-                return self._send(403, {'error': 'Phone and remote access are disabled on this PC.'})
         if (route.startswith('/remote/') or route.startswith('/mobile/host/') or route.startswith('/groups/')) and state.remote is None:
             from remote_access import RemoteAccess
             with state.lock:
@@ -2307,7 +2302,7 @@ def serve(root, resources, owner):
     state = BridgeState(root, resources)
     state.owner = owner
     remote_config = managed_path(Path(root).resolve(), 'runtime-setup', 'remote-access.json')
-    if remote_config.exists() and not (state.root / 'runtime-setup' / 'device-only').is_file():
+    if remote_config.exists():
         from remote_access import RemoteAccess
         state.remote = RemoteAccess(state.root, state.resources, owner)
         state.remote.restore()

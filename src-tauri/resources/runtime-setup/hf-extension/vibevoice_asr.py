@@ -174,6 +174,7 @@ def format_part(rows, index, length):
 def transcribe(folder):
     import imageio_ffmpeg
     from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
     import numpy as np
     import torch
     from transformers import AutoConfig, AutoProcessor, BitsAndBytesConfig, VibeVoiceAsrForConditionalGeneration
@@ -196,9 +197,18 @@ def transcribe(folder):
     atomic_json(receipt, {**state, 'phase': 'loading', 'total': len(chunks)})
     cache = str(folder.parent / 'models')
     device_only = (folder.parents[2] / 'runtime-setup' / 'device-only').is_file()
-    snapshot = snapshot_download(repo, cache_dir=cache, revision=REVISIONS[repo], local_files_only=device_only,
-                                 allow_patterns=['*.json', '*.safetensors', '*.jinja', '*.txt'])
-    skip = ['acoustic_tokenizer_encoder', 'semantic_tokenizer_encoder', 'multi_modal_projector', 'lm_head']
+    model_files = ['*.json', '*.safetensors', '*.jinja', '*.txt']
+    snapshot_args = dict(cache_dir=cache, revision=REVISIONS[repo], allow_patterns=model_files, token=False)
+    try:
+        snapshot = snapshot_download(repo, local_files_only=True, **snapshot_args)
+        if not (Path(snapshot) / 'config.json').is_file() or not any(Path(snapshot).glob('*.safetensors')):
+            raise LocalEntryNotFoundError('The model files are missing')
+    except LocalEntryNotFoundError:
+        if device_only:
+            raise RuntimeError('This model is not cached on the PC. Device-only mode blocks model downloads.') from None
+        snapshot = snapshot_download(repo, **snapshot_args)
+    skip = ['model.acoustic_tokenizer_encoder', 'model.semantic_tokenizer_encoder',
+            'model.multi_modal_projector', 'lm_head']
     processor = AutoProcessor.from_pretrained(snapshot, local_files_only=True)
     kwargs = {'dtype': torch.bfloat16, 'device_map': {'': 0}, 'local_files_only': True}
     if variant == 'int8':
@@ -236,8 +246,8 @@ if __name__ == '__main__':
     try:
         transcribe(job_folder)
     except Exception as error:
-        if isinstance(error, (ValueError, RuntimeError)):
-            detail = str(error)
+        if isinstance(error, (ValueError, RuntimeError, AssertionError)):
+            detail = str(error) or 'The installed VibeVoice checkpoint could not initialize. See worker.log.'
             if 'out of memory' in detail.lower() or 'dispatched on the CPU' in detail:
                 detail = 'There is not enough free GPU memory. Close GPU-heavy apps and retry with 4-bit NF4.'
             elif len(detail) > 500:
