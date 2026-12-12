@@ -30,6 +30,17 @@ class MeetingTests(unittest.TestCase):
         self.assertEqual(format_part(segments, 29, 180),
                          ['[01:27:01.000–01:27:02.000] Part 30, speaker 0: שלום'])
 
+    def test_rows_without_speaker_or_times_are_kept(self):
+        rows = [{'Start': 3, 'End': 4, 'Content': 'one'}, {'Content': 'two'}, 'three', {'Speaker': 1}]
+        self.assertEqual(format_part(rows, 0, 10), [
+            '[00:00:03.000–00:00:04.000] Part 1: one',
+            '[00:00:00.000–00:00:10.000] Part 1: two',
+            '[00:00:00.000–00:00:10.000] Part 1: three'])
+
+    def test_unparsed_part_falls_back_to_raw_text(self):
+        self.assertEqual(format_part(None, 1, 5, ' raw words '),
+                         ['[00:03:00.000–00:03:05.000] Part 2: raw words'])
+
 
 if __name__ == '__main__':
     unittest.main()

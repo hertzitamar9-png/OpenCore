@@ -158,17 +158,36 @@ def stamp(seconds):
     return f'{hours:02}:{minutes:02}:{seconds:02}.{ms:03}'
 
 
-def format_part(rows, index, length):
+def seconds_or(value, fallback):
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return value if math.isfinite(value) and value >= 0 else fallback
+
+
+def format_part(rows, index, length, raw=''):
+    """Format one part. Rows the model returns without a speaker, timestamp or
+    in an unexpected shape are kept rather than failing the whole meeting."""
+    offset = index * PART_SECONDS
+    if isinstance(rows, dict):
+        rows = [rows]
     if not isinstance(rows, list):
-        raise ValueError('VibeVoice returned an invalid transcript')
+        rows = []
     transcript = []
     for row in rows:
-        start, end = float(row['Start']), float(row['End'])
-        if not math.isfinite(start) or not math.isfinite(end) or not 0 <= start <= end:
-            raise ValueError('VibeVoice returned invalid timestamps')
-        offset = index * PART_SECONDS
-        transcript.append(f"[{stamp(offset + min(start, length))}–{stamp(offset + min(end, length))}] "
-                          f"Part {index + 1}, speaker {row['Speaker']}: {row['Content']}")
+        if not isinstance(row, dict):
+            row = {'Content': row}
+        content = str(row.get('Content') or row.get('Text') or '').strip()
+        if not content:
+            continue
+        start = min(seconds_or(row.get('Start'), 0.0), length)
+        end = min(max(seconds_or(row.get('End'), length), start), length)
+        speaker = row.get('Speaker')
+        label = f'Part {index + 1}' + ('' if speaker in (None, '') else f', speaker {speaker}')
+        transcript.append(f'[{stamp(offset + start)}–{stamp(offset + end)}] {label}: {content}')
+    if not transcript and str(raw).strip():
+        transcript.append(f'[{stamp(offset)}–{stamp(offset + length)}] Part {index + 1}: {str(raw).strip()}')
     return transcript
 
 
@@ -233,6 +252,11 @@ def transcribe(folder):
     model = VibeVoiceAsrForConditionalGeneration.from_pretrained(snapshot, **kwargs).eval()
     lines = []
     for index, chunk in enumerate(chunks):
+        done = chunk.with_suffix('.txt')
+        if done.is_file():  # finished before a retry: do not transcribe this part again
+            lines.extend(line for line in done.read_text(encoding='utf-8').splitlines() if line)
+            chunk.unlink()
+            continue
         atomic_json(receipt, {**state, 'phase': 'transcribing', 'part': index + 1, 'total': len(chunks)})
         with wave.open(str(chunk)) as wav:
             length = wav.getnframes() / wav.getframerate()
@@ -240,8 +264,15 @@ def transcribe(folder):
         inputs = processor.apply_transcription_request(audio=samples).to(model.device, model.dtype)
         with torch.inference_mode():
             output = model.generate(**inputs, max_new_tokens=4096, do_sample=False)
-        rows = processor.decode(output[:, inputs['input_ids'].shape[1]:], return_format='parsed')[0]
-        lines.extend(format_part(rows, index, length))
+        generated = output[:, inputs['input_ids'].shape[1]:]
+        raw = processor.decode(generated, skip_special_tokens=True)[0]
+        try:
+            rows = processor.decode(generated, return_format='parsed')[0]
+        except Exception:
+            rows = []
+        part_lines = format_part(rows, index, length, raw)
+        done.write_text('\n'.join(part_lines), encoding='utf-8')
+        lines.extend(part_lines)
         chunk.unlink()
     atomic_json(receipt, {**state, 'phase': 'complete', 'text': '\n'.join(lines), 'total': len(chunks)})
 
