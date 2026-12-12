@@ -1,0 +1,148 @@
+{
+  "id": "goldhub/YuE2-RS-FTW-4.6B",
+  "sha": "fd16c31b35e210f4f031191b7fa5ced7b9109826",
+  "gated": false,
+  "private": false,
+  "pipeline_tag": "text-to-audio",
+  "cardData": {
+    "license": "cc-by-nc-sa-4.0",
+    "base_model": [
+      "m-a-p/YuE2-3B"
+    ]
+  },
+  "config": {
+    "architectures": [
+      "YuE2ForCausalLM"
+    ],
+    "auto_map": {
+      "AutoConfig": "modeling_yue2.YuE2Config",
+      "AutoModelForCausalLM": "modeling_yue2.YuE2ForCausalLM"
+    },
+    "model_type": "yue2"
+  },
+  "tags": [
+    "safetensors",
+    "gguf",
+    "yue2",
+    "audio",
+    "music",
+    "music-generation",
+    "song-generation",
+    "text-to-music",
+    "lyrics-to-song",
+    "yue",
+    "comfyui",
+    "local-ai",
+    "depth-upscaling",
+    "block-expansion",
+    "ruach-studio",
+    "suno-alternative",
+    "text-to-audio",
+    "custom_code",
+    "en",
+    "ru",
+    "uk",
+    "zh",
+    "ja",
+    "fr",
+    "it",
+    "el",
+    "pt",
+    "base_model:m-a-p/YuE2-3B",
+    "base_model:finetune:m-a-p/YuE2-3B",
+    "license:cc-by-nc-sa-4.0",
+    "region:us"
+  ],
+  "siblings": [
+    {
+      "rfilename": "INFERENCE.md",
+      "blobId": "c372c69d004b66d01d8327fb6592906f395b9319",
+      "size": 19604
+    },
+    {
+      "rfilename": "INTEGRATION.md",
+      "blobId": "0b0a0e8fbb6704305196563cbd41f7f2761819c5",
+      "size": 14539
+    },
+    {
+      "rfilename": "LICENSE",
+      "blobId": "7cdbe0b482f604a06a0988dad8877ae8d9257f7d",
+      "size": 20850
+    },
+    {
+      "rfilename": "README.md",
+      "blobId": "78fa532917d13f22c802b71121f72b860d1187e0",
+      "size": 24937
+    },
+    {
+      "rfilename": "YuE2-RS-FTW-4.6B-BF16.gguf",
+      "blobId": "2fec883e83cec3826b01429bf00af34a661d5e7e",
+      "size": 9179529344,
+      "lfs": {
+        "sha256": "9cc8ee351c25691dcdadb00463213c19778b95955d7fa9ce81c70482710792ab",
+        "size": 9179529344,
+        "pointerSize": 135
+      }
+    },
+    {
+      "rfilename": "YuE2-RS-FTW-4.6B-Q6_K.gguf",
+      "blobId": "d7848a898e5f231af2a8d0101ce3a1e8199a3fbb",
+      "size": 3769449792,
+      "lfs": {
+        "sha256": "45ace6c6c502cbb09347c5add901b7d078e9625ff9a5f37c00ee4a2bac752720",
+        "size": 3769449792,
+        "pointerSize": 135
+      }
+    },
+    {
+      "rfilename": "YuE2-RS-FTW-4.6B-Q8_0.gguf",
+      "blobId": "eee2ec960e84b9f472728d392c0fa6d2ded0ee2e",
+      "size": 4880144704,
+      "lfs": {
+        "sha256": "58705d9cbb406b136275850a6a8d51a95c9d65f34941644b2f74573b13da1785",
+        "size": 4880144704,
+        "pointerSize": 135
+      }
+    },
+    {
+      "rfilename": "config.json",
+      "blobId": "3c2fef107dab8d43bf7dbca45aa2544ab3b0133c",
+      "size": 958
+    },
+    {
+      "rfilename": "generation_config.json",
+      "blobId": "041d89f512a1b79c13e1a3dee54b5a9bc7c26cad",
+      "size": 204
+    },
+    {
+      "rfilename": "model.safetensors",
+      "blobId": "0c7c07cecda5c1917381a6c9efd0909be73f8c78",
+      "size": 9274907648,
+      "lfs": {
+        "sha256": "c996d2905b2e7971e362a615dcdd152cf5cd51e19588f6658bca6068bd2079ae",
+        "size": 9274907648,
+        "pointerSize": 135
+      }
+    },
+    {
+      "rfilename": "modeling_yue2.py",
+      "blobId": "9e2b9924b6e277cab5905771ac9afc068267ee8b",
+      "size": 32983
+    },
+    {
+      "rfilename": "qwen.tiktoken",
+      "blobId": "9b9b0e0416d84d7c88333eb261c77e5fe2d7f7be",
+      "size": 2561218
+    },
+    {
+      "rfilename": "weights_manifest.json",
+      "blobId": "fe9b0b9052bd6accf253637445bed4e298ae418b",
+      "size": 178
+    },
+    {
+      "rfilename": "yue2_generation_config.json",
+      "blobId": "f8214009f5bb5425319e4519b12e4853ad72acf3",
+      "size": 466
+    }
+  ]
+}

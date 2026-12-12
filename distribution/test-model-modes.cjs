@@ -49,7 +49,7 @@ test('catalog descriptors retain reviewed caps before the runtime metadata respo
 });
 
 test('all native text quant profiles collapse to one row with identical file identities and quant choices in both modes',async()=>{
-  const f=await fixture(),models=catalog.models.map(m=>({...m,installed:!m.modeAliasOf,selectable:true,runtimeReady:true}));
+  const f=await fixture(),models=catalog.models.filter(m=>m.supportsTextGeneration).map(m=>({...m,installed:!m.modeAliasOf,selectable:true,runtimeReady:true}));
   const echo=f.api.augment({models}).models;
   for(const model of echo)assert.equal(model.memoryMode,'echo');
   for(const model of echo)f.saved.set('opencore.model-mode.'+model.modeFamilyKey,'native');
