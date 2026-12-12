@@ -74,7 +74,7 @@ class MeetingJobs:
                     state.update(phase='failed', error='OpenCore restarted before this meeting finished.')
                     atomic_json(receipt, state)
                 return state
-            if state['phase'] != 'uploading':
+            if state['phase'] != 'uploading' and not (action == 'start' and state['phase'] == 'failed'):
                 raise ValueError('This upload has already finished')
             source = folder / 'recording'
             offset = source.stat().st_size if source.exists() else 0
@@ -103,6 +103,7 @@ class MeetingJobs:
                 raise ValueError('Upload is incomplete')
             if self.worker and self.worker.is_alive():
                 raise ValueError('Another meeting is processing on the PC. Try again when it finishes.')
+            state = {key: state[key] for key in ('size', 'model')}
             atomic_json(receipt, {**state, 'phase': 'preparing'})
             self.worker = threading.Thread(target=self.run, args=(folder, state), daemon=True)
             self.worker.start()
@@ -187,7 +188,7 @@ def transcribe(folder):
         raise RuntimeError('VibeVoice needs a CUDA-capable NVIDIA GPU for this runtime')
     parts = folder / 'parts'
     parts.mkdir(exist_ok=True)
-    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-v', 'error', '-xerror',
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-y', '-v', 'error', '-xerror',
                     '-protocol_whitelist', 'file', '-format_whitelist', 'wav,mp3,flac,ogg,mov,matroska,webm,aac,aiff,amr,asf', '-i', str(folder / 'recording'), '-t', '21601', '-map', '0:a:0',
                     '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', '-f', 'segment',
                     '-segment_time', str(PART_SECONDS), str(parts / '%04d.wav')], check=True)
@@ -215,7 +216,11 @@ def transcribe(folder):
         kwargs['quantization_config'] = BitsAndBytesConfig(load_in_8bit=True, llm_int8_skip_modules=skip)
     if variant == 'nf4':
         config = AutoConfig.from_pretrained(snapshot, local_files_only=True)
-        config.quantization_config['llm_int8_skip_modules'] = skip
+        # This pinned checkpoint also stores four projector matrices as NF4.
+        # Preserve them as quantized while loading its unquantized encoders and head.
+        config.quantization_config['llm_int8_skip_modules'] = [
+            name for name in skip if name != 'model.multi_modal_projector'
+        ]
         kwargs['config'] = config
     if variant == 'nf4-microsoft':
         kwargs['quantization_config'] = BitsAndBytesConfig(
@@ -250,6 +255,8 @@ if __name__ == '__main__':
             detail = str(error) or 'The installed VibeVoice checkpoint could not initialize. See worker.log.'
             if 'out of memory' in detail.lower() or 'dispatched on the CPU' in detail:
                 detail = 'There is not enough free GPU memory. Close GPU-heavy apps and retry with 4-bit NF4.'
+            elif 'ignore_mismatched_sizes' in detail:
+                detail = 'The VibeVoice weights do not match this runtime. See worker.log for the model loading report.'
             elif len(detail) > 500:
                 detail = 'VibeVoice could not finish. See worker.log in the meeting job folder.'
             state_file = job_folder / 'state.json'

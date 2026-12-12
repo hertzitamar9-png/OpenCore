@@ -287,6 +287,18 @@ export function createAudioStudio(React, deps) {
       return () => { active = false; clearTimeout(timer); };
     }, [job, progress === null]);
 
+    async function retry() {
+      setError('');
+      setProgress(100);
+      try {
+        setStatus(await request('/meetings/start', {id: job}));
+      } catch (reason) {
+        setError(String(reason));
+      } finally {
+        setProgress(null);
+      }
+    }
+
     async function submit() {
       if (!file) return;
       setProgress(0);
@@ -383,6 +395,7 @@ export function createAudioStudio(React, deps) {
       progress !== null ? h('p', {role: 'status'}, 'Uploading to PC · ' + progress + '%') : null,
       labels[status?.phase] ? h('p', {role: 'status'}, labels[status.phase]) : null,
       error || status?.error ? h('p', {role: 'alert'}, error || status.error) : null,
+      status?.phase === 'failed' ? h('button', {type: 'button', disabled: busy, onClick: retry}, 'Retry saved upload') : null,
       status?.phase === 'complete' ? h('section', {'aria-label': 'Meeting transcript preview'},
         h('h4', null, 'Meeting transcript'),
         h('textarea', {dir: 'auto', rows: 12, readOnly: true, value: status.text, 'aria-label': 'Meeting transcript'}),
