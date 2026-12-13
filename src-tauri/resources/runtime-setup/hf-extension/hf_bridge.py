@@ -40,7 +40,7 @@ from hf_connectors import ConnectorProfiles
 from hf_telemetry import LiveTelemetry
 from hf_computer_runtime import ComputerManager, supports as supports_computer, profile_for as computer_profile
 from hf_computer_driver import ComputerDriverManager
-from hf_music_runtime import MusicRuntimeManager
+from hf_music_runtime import AceMusicRuntime, MusicRuntimeManager
 from vibevoice_asr import MeetingJobs
 from hf_interactive import supports as supports_interactive
 from model_modes import apply_operating_modes, supports_text_generation, mode_context, mode_availability
@@ -136,6 +136,7 @@ class BridgeState:
         self.duplex = self.computer.interactive
         self.computer_driver = ComputerDriverManager(self.root, self.resources)
         self.music_runtime = MusicRuntimeManager(self.root, self.resources)
+        self.ace_music = AceMusicRuntime(self.root)
         self.meetings = MeetingJobs(self.root)
         self.owner, self.remote, self.private, self.groups = None, None, None, None
         self.memory_repair = None
@@ -1650,6 +1651,43 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if self._authorize(True):
             self._send(204)
 
+    def _music_studio_request(self, route, body=None):
+        allowed = {'info', 'status', 'history', 'generate', 'cancel', 'audio'}
+        if route not in allowed:
+            raise ValueError('Unknown Music Studio action')
+        audio = route == 'audio'
+        if audio:
+            run, take = body.get('run'), body.get('take')
+            if not isinstance(run, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,130}', run):
+                raise ValueError('Invalid Music Studio run')
+            if not isinstance(take, str) or not re.fullmatch(r'take[0-9]+-[0-9]+', take):
+                raise ValueError('Invalid take')
+            path = f'/files/{run}/{take}/audio.flac'
+        else:
+            path = '/api/' + route
+        payload = json.dumps(body).encode('utf-8') if body is not None and not audio else None
+        request = Request('http://127.0.0.1:7860' + path, data=payload, headers={'Content-Type': 'application/json'})
+        from urllib.error import HTTPError
+        try:
+            with urlopen(request, timeout=12) as response:
+                limit = 12 * 1024 * 1024 if audio else 1024 * 1024
+                raw = response.read(limit + 1)
+        except HTTPError as error:
+            try:
+                detail = json.loads(error.read(65536)).get('error')
+            except (ValueError, AttributeError):
+                detail = None
+            raise ValueError(detail or 'The PC Music Studio refused this action') from None
+        except OSError:
+            raise ValueError('Start Music Studio on the PC and try again') from None
+        if len(raw) > limit:
+            raise ValueError('This file is too large for phone playback. It is saved on the PC.')
+        if audio:
+            from base64 import b64encode
+            return {'audio': b64encode(raw).decode('ascii')}
+        return json.loads(raw)
+
+
     def _body(self, limit):
         if self.headers.get("Transfer-Encoding"):
             self._send(400, {"error": "Chunked request bodies are not accepted"})
@@ -1761,6 +1799,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {'jobs': state.tts.list()})
             elif route == '/computer-driver/status':
                 self._send(200, state.computer_driver.status())
+            elif route in ('/studio-music/info', '/studio-music/status', '/studio-music/history'):
+                self._send(200, self._music_studio_request(route.rsplit('/', 1)[1]))
+            elif route in ('/ace-music/info', '/ace-music/library'):
+                self._send(200, state.ace_music.studio(route.rsplit('/', 1)[1], None))
+            elif route == '/ace-music/status':
+                self._send(200, state.ace_music.status())
             elif route == '/music-runtime/status':
                 self._send(200, state.music_runtime.status())
             elif route == '/images/jobs':
@@ -1796,6 +1840,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(405, {"error": "Method not allowed"})
         elif route in ('/meetings/begin', '/meetings/append', '/meetings/start', '/meetings/status', '/meetings/docx', '/meetings/active'):
             self._send(200, state.meetings.handle(route.rsplit('/', 1)[1], body))
+        elif route in ('/studio-music/generate', '/studio-music/cancel', '/studio-music/audio'):
+            self._send(200, self._music_studio_request(route.rsplit('/', 1)[1], body))
+        elif route in ('/ace-music/generate', '/ace-music/song', '/ace-music/play', '/ace-music/stop'):
+            self._send(200, state.ace_music.studio(route.rsplit('/', 1)[1], body))
+        elif route == '/ace-music/open':
+            self._send(200, state.ace_music.open_service(body.get('precision', 'int8')))
+        elif route == '/ace-music/install':
+            self._send(202, state.ace_music.start(body.get('precision', 'int8')))
         elif route == '/music-runtime/install':
             self._send(202, state.music_runtime.start())
         elif route == '/music-runtime/cancel':

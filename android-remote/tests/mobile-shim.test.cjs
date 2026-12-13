@@ -129,3 +129,13 @@ test('reconnect retains the document, restores subscriptions and never replays a
   request=next.find(item=>item.command==='plugin:event|unlisten');assert.equal(request.args.eventId,9);
   port.onmessage({data:JSON.stringify({type:'result',id:request.id,ok:true})});await unlisten;
 });
+
+test('a studio output opened from the phone is downloaded from the paired PC, not opened in PC Explorer', async () => {
+  const client=phone();
+  client.scope.__TAURI_INTERNALS__.invoke('open_studio_output',{id:'job-1',path:'C:\\Users\\me\\AppData\\Roaming\\ai.opencore.control-center\\studio\\job-1\\song.wav'});
+  await Promise.resolve();
+  const open=client.outgoing.find(item=>item.kind==='phone-open');
+  assert.ok(open,'The phone must open the file itself');
+  assert.equal(open.args.path,'C:\\Users\\me\\AppData\\Roaming\\ai.opencore.control-center\\studio\\job-1\\song.wav');
+  assert.equal(client.outgoing.some(item=>item.kind==='invoke'&&item.command==='open_studio_output'),false,'Explorer must not open on the PC');
+});

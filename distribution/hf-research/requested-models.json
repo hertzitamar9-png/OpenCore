@@ -4585,6 +4585,25 @@
           ]
         }
       ]
+    },
+    {
+      "repository": "Nanbeige/Nanbeige4.3-3B",
+      "familyId": "hf-nanbeige-4-3-3b",
+      "label": "Nanbeige4.3-3B",
+      "category": "text",
+      "description": "Official Nanbeige4.3-3B GGUF for local chat and coding.",
+      "sources": [
+        {
+          "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+          "publisherEvidence": "2840e39d4ab71e0b7fc34c9ee2b3acfcae134a12",
+          "onlyVariantKeys": [
+            "gguf:Nanbeige4.3-3B-BF16.gguf",
+            "gguf:Nanbeige4.3-3B-Q4_K_M.gguf",
+            "gguf:Nanbeige4.3-3B-Q6_K.gguf",
+            "gguf:Nanbeige4.3-3B-Q8_0.gguf"
+          ]
+        }
+      ]
     }
   ]
 }

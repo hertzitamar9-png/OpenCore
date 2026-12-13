@@ -245,6 +245,7 @@ app += '\nimport{createManagedTts}from"./model-catalog-B8SfuDgQ.js";const $manag
 app += '\nimport{createAppUpdatePreferences}from"./model-catalog-B8SfuDgQ.js";const{UpdatePreferences:$UpdatePreferences,markUpdateAttempt:$markUpdateAttempt,useUpdateSchedule:$useUpdateSchedule}=createAppUpdatePreferences(p);\n';
 app=require('./audio-studio-patches.cjs')(app,{editFunction,replaceOnce});
 app=require('./music-studio-patches.cjs')(app,{editFunction,replaceOnce});
+app=require('./paired-studio-patches.cjs')(app,replaceOnce);
 app=require('./receipt-ui-patches.cjs')(app,{editFunction,replaceOnce});
 app=require('./generation-ui-patches.cjs')(app);
 

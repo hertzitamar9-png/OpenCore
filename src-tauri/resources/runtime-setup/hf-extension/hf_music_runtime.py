@@ -413,3 +413,187 @@ def _atomic_write(path, data):
     temporary = path.with_name(f'.{path.name}.tmp')
     temporary.write_bytes(data)
     os.replace(temporary, path)
+
+class AceMusicRuntime:
+    """Install publisher ACE Music into a directory managed by OpenCore."""
+    VERSION = 'v0.1.1'
+    PRECISIONS = {'int4': 'lm-int4', 'int8': 'lm-int8', 'bf16': 'lm',
+                  'fp8': 'lm-fp8', 'mxfp8': 'lm-mxfp8'}
+    ARCHIVE_SHA256 = '1e0a8d0fa4d1ea898d297ab88a7daf48e61bb10fc186f991f806470c2fba3eaa'
+    ARCHIVE_URL = ('https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/download/'
+                   + VERSION + '/acemusic-windows-amd64.zip')
+
+    def __init__(self, root):
+        self.folder = Path(root) / 'runtime-setup' / 'ace-music'
+        self.executable = self.folder / 'acemusic.exe'
+        self.receipt = self.folder / 'installed.json'
+        self.lock = threading.RLock()
+        self.worker = None
+        self.phase = 'idle'
+        self.error = None
+
+    def status(self):
+        with self.lock:
+            try:
+                receipt = json.loads(self.receipt.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                receipt = {}
+            present = self.executable.is_file() and receipt.get('version') == self.VERSION
+            models = self.folder / 'models'
+            shared = all((models / folder / 'weights.safetensors').is_file() for folder in ('dit', 'decoder'))
+            verified = set(receipt.get('folders', []))
+            variants = [{'id': key, 'installed': present and shared and name in verified
+                         and (models / name / 'model.safetensors').is_file()}
+                        for key, name in self.PRECISIONS.items()]
+            installed = any(item['installed'] for item in variants)
+            return {'installed': installed, 'variants': variants, 'busy': bool(self.worker and self.worker.is_alive()),
+                    'stage': self.phase, 'error': self.error}
+
+    def start(self, precision='int8'):
+        if not isinstance(precision, str) or precision not in self.PRECISIONS:
+            raise ValueError('Unsupported ACE Music precision')
+        import platform
+        if os.name != 'nt' or platform.machine().lower() not in ('amd64', 'x86_64'):
+            raise ValueError('Automatic ACE Music installation requires Windows x64')
+        with self.lock:
+            if self.status()['busy'] or any(item['id'] == precision and item['installed'] for item in self.status()['variants']):
+                return self.status()
+            self.phase = 'Downloading the ACE Music program'
+            self.error = None
+            self.worker = threading.Thread(target=self._install, args=(precision,), daemon=True)
+            self.worker.start()
+            return self.status()
+
+    def open_service(self, precision='int8'):
+        if not any(item['id'] == precision and item['installed'] for item in self.status()['variants']):
+            raise ValueError('Install ACE Music and its model first')
+        env = dict(os.environ, ACEMUSIC_HOST='http://127.0.0.1:23765',
+                   ACEMUSIC_UV=str(self.folder / 'uv.exe'),
+                   ACEMUSIC_RUNTIME_DIR=str(self.folder / 'runtime'),
+                   UV_CACHE_DIR=str(self.folder / 'uv-cache'),
+                   UV_PYTHON_INSTALL_DIR=str(self.folder / 'python'),
+                   HF_HUB_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1', DO_NOT_TRACK='1')
+        env.pop('ACEMUSIC_PYTHON', None)
+        try:
+            with (self.folder / 'service.log').open('ab') as log:
+                subprocess.run([str(self.executable), 'service', 'start', '--port', '23765',
+                                '--models', str(self.folder / 'models'), '--precision', precision],
+                               cwd=self.folder, env=env, stdout=log, stderr=log, timeout=40,
+                               check=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            with urlopen('http://127.0.0.1:23765/api/identity', timeout=5) as response:
+                if json.loads(response.read(65536)).get('service') != 'acemusic':
+                    raise ValueError('Port 23765 is not serving ACE Music')
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError(f'ACE Music could not start. See {self.folder / "service.log"}.') from error
+        return {'url': 'http://127.0.0.1:23765'}
+
+    def studio(self, action, body):
+        from http.client import HTTPConnection
+        from base64 import b64encode
+
+        body = body or {}
+        route = {'info': '/api/info', 'generate': '/api/sessions', 'library': '/api/sessions'}.get(action)
+        method = 'POST' if action == 'generate' else 'GET'
+        if action in ('song', 'play', 'stop'):
+            identity = body.get('id')
+            if not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', identity):
+                raise ValueError('Invalid ACE Music song')
+            suffix = {'song': '', 'play': '/mp3', 'stop': '/stop'}[action]
+            route = '/api/sessions/' + identity + suffix
+            method = 'POST' if action == 'stop' else 'GET'
+        if route is None:
+            raise ValueError('Unknown ACE Music action')
+        payload = None
+        if action == 'generate':
+            caption, lyrics = body.get('caption'), body.get('lyrics', '')
+            if not isinstance(caption, str) or not caption.strip() or len(caption) > 12000:
+                raise ValueError('Enter a song description')
+            if not isinstance(lyrics, str) or len(lyrics) > 24000:
+                raise ValueError('Lyrics are too long')
+            payload = json.dumps({'caption': caption, 'lyrics': lyrics})
+        elif method == 'POST':
+            payload = '{}'
+        transport = HTTPConnection('127.0.0.1', 23765, timeout=10)
+        try:
+            transport.request('GET', '/api/identity')
+            response = transport.getresponse()
+            if response.status != 200 or json.loads(response.read(65536)).get('service') != 'acemusic':
+                raise ValueError('The local ACE Music service is unavailable')
+            transport.request(method, route, body=payload, headers={'Content-Type': 'application/json'})
+            response = transport.getresponse()
+            limit = 12 * 1024 * 1024 if action == 'play' and response.status == 200 else 1024 * 1024
+            data = response.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError('This result is too large to preview on the phone')
+            if action == 'play' and response.status == 200:
+                return {'audio': b64encode(data).decode('ascii')}
+            value = json.loads(data)
+            if response.status >= 300:
+                raise ValueError(str(value.get('error') or 'ACE Music could not complete the request'))
+            return value
+        except (OSError, ConnectionError) as error:
+            raise ValueError('Start ACE Music on the PC and try again') from error
+        finally:
+            transport.close()
+
+
+    def _install(self, precision):
+        import io
+        from zipfile import ZipFile
+        from hf_download import atomic_json
+
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            def stage_zip(url, digest, member, output):
+                with urlopen(Request(url, headers={'User-Agent': 'OpenCore'}), timeout=60) as source:
+                    data = source.read(32 * 1024 * 1024 + 1)
+                if hashlib.sha256(data).hexdigest() != digest:
+                    raise ValueError(f'{member} did not match its published checksum')
+                with ZipFile(io.BytesIO(data)) as archive:
+                    executable = archive.read(member)
+                temporary = output.with_suffix('.stage')
+                temporary.write_bytes(executable)
+                os.replace(temporary, output)
+
+            stage_zip(self.ARCHIVE_URL, self.ARCHIVE_SHA256, 'acemusic.exe', self.executable)
+            uv = self.folder / 'uv.exe'
+            stage_zip('https://github.com/astral-sh/uv/releases/download/0.13.12/uv-x86_64-pc-windows-msvc.zip',
+                      '12c4aa5774d2924cbc8b9b7a6b351951f9dfc5d7f11995742ed558434114bd1d', 'uv.exe', uv)
+            env = dict(os.environ, HF_HUB_DISABLE_TELEMETRY='1', DO_NOT_TRACK='1',
+                       ACEMUSIC_HOST='http://127.0.0.1:23765', ACEMUSIC_UV=str(uv),
+                       ACEMUSIC_RUNTIME_DIR=str(self.folder / 'runtime'),
+                       UV_CACHE_DIR=str(self.folder / 'uv-cache'),
+                       UV_PYTHON_INSTALL_DIR=str(self.folder / 'python'))
+            env.pop('ACEMUSIC_PYTHON', None)
+            env.pop('ACEMUSIC_MODEL_REPOSITORY', None)
+            env.pop('ACEMUSIC_MODEL_SOURCE', None)
+            log_path = self.folder / 'install.log'
+            flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+            base = [str(self.executable)]
+            with log_path.open('w', encoding='utf-8') as log:
+                def run(args, timeout):
+                    subprocess.run(base + args, env=env, cwd=self.folder, stdout=log, stderr=log,
+                                   check=True, timeout=timeout, creationflags=flags)
+                self.phase = 'Preparing the local ACE Music runtime'
+                run(['setup'], 3600)
+                self.phase = 'Downloading the ACE Music model'
+                args = ['download', '--models', str(self.folder / 'models'), '--source', 'huggingface', '--precision', precision]
+                run(args, 7200)
+                self.phase = 'Verifying the model files'
+                result = subprocess.run(base + args + ['--dry-run', '--json'], env=env, cwd=self.folder,
+                                        capture_output=True, text=True, check=True, timeout=120, creationflags=flags)
+                plan = json.loads(result.stdout)
+                folders = plan.get('folders')
+                if plan.get('remaining_bytes') != 0 or not isinstance(folders, list) or not folders:
+                    raise ValueError('The ACE Music download could not be verified')
+                if any(not isinstance(name, str) or not re.fullmatch(r'[a-zA-Z0-9_-]+', name) for name in folders):
+                    raise ValueError('The ACE Music report returned unexpected model folders')
+                if self.receipt.is_file():
+                    previous = json.loads(self.receipt.read_text(encoding='utf-8'))
+                    if previous.get('version') == self.VERSION:
+                        folders = sorted(set(folders + previous.get('folders', [])))
+                atomic_json(self.receipt, {'version': self.VERSION, 'folders': folders})
+            self.phase = 'Ready'
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            self.phase = 'Installation failed'
+            self.error = str(error) if isinstance(error, ValueError) else f'ACE Music setup failed. See {self.folder / "install.log"}.'

@@ -28,6 +28,7 @@ code=code.replace("else if(route==='/token')","else if(route.startsWith('/music-
  +"failed:{...R,status:'failed',error:'PyTorch could not use the NVIDIA GPU. Update the graphics driver to 570.65 or newer, then try again.'},"
  +"installed:{...R,status:'installed',installed:true,server:'opencore',percent:100},foreign:{...R,foreign:true,server:'foreign',installed:true}};"
  +"if(!fixture.runtime)fixture.runtime=states[kind];if(route==='/music-runtime/install')fixture.runtime=states.installing;if(route==='/music-runtime/cancel')fixture.runtime={...R,status:'cancelled'};value=fixture.runtime;}else if(route==='/token')");
+code=code.replace("else if(route==='/token')","else if(route==='/ace-music/status')value=fixture.ace||{installed:false,busy:false};else if(route==='/ace-music/install')value=fixture.ace={installed:false,busy:true,stage:'Downloading the ACE Music model'};else if(route==='/token')");
 code=code.replace("return fixture.music||{installed:false","return fixture.music||{installed:/runtime=installed/.test(location.search)");
 code=code.replace('<div id=root></div>','<style>html,body,#root{width:100%;height:100%;margin:0}</style><div id=root></div>');
 code+=String.raw`
@@ -58,21 +59,23 @@ code+=String.raw`
   for(const studio of ['audio','music','music&yue=missing','music&runtime=installing','music&runtime=failed','music&runtime=installed&yue=missing','music&runtime=foreign'])for(const [width,height] of [[1600,900],[1259,740],[1000,700],[820,640],[390,780]]){
    const page=await browser.newPage({viewport:{width,height}});page.on('pageerror',error=>errors.push(studio+' '+error.message));
    await page.goto(base+'/?studio='+studio);
-   await page.waitForSelector(studio==='audio'?'.audio-models':'.music-studio-start h2',{timeout:15000});
+   await page.waitForSelector(studio==='audio'?'.audio-models':'[aria-label="Song model"]',{timeout:15000});
    await page.waitForTimeout(400);
-   if(studio.includes('yue=missing'))await page.waitForFunction(()=>/Download YuE2/.test(document.querySelector('.music-studio-start')?.textContent||''),null,{timeout:8000}).catch(()=>{});
-   const card=studio.startsWith('music') ? await page.textContent('.music-studio-start') : '';
+   if (errors.length) throw Error(errors.join(' / '));
+   const card=studio.startsWith('music') ? await page.locator('.music-studio-start').allTextContents().then(parts=>parts.join(' ')) : '';
+   if(studio.includes('yue=missing')) {
+    await page.getByText('Install models',{exact:true}).click();
+    await page.getByRole('button',{name:'Install YuE2 RS FTW 4.6B'}).waitFor({timeout:8000});
+    if(!await page.getByLabel('Song model').isDisabled())failures.push('Uninstalled model appeared in the Song model picker');
+   }
    const runtime=(/runtime=(\w+)/.exec(studio)||[,'idle'])[1];
    if(studio.startsWith('music')){
     if(runtime==='idle'&&!/Install music runtime · 2\.87 GB/.test(card))failures.push(studio+' '+width+': no install button in the card');
     if(runtime==='installing'&&!(await page.$('.music-runtime-progress progress')&&/42%/.test(card)&&/Cancel/.test(card)))failures.push(studio+' '+width+': install progress is not shown');
     if(runtime==='failed'&&!(/driver to 570\.65/.test(card)&&/Try installing again/.test(card)))failures.push(studio+' '+width+': install error is not shown');
-    if(runtime==='installed'&&!/Open Music Studio/.test(card))failures.push(studio+' '+width+': installed runtime does not offer Open');
     if(runtime==='foreign'&&!/did not install/.test(card))failures.push(studio+' '+width+': foreign server is not explained');
     if(/can’t install by itself/.test(card))failures.push(studio+' '+width+': stale manual-install text');
    }
-   if(studio.includes('yue=missing')&&!/Download YuE2 model · 24 GB/.test(await page.textContent('.music-studio-start')))failures.push(studio+' '+width+': no download button in the card');
-   if(studio.includes('yue=missing')&&!/Download YuE2 RS FTW 4.6B/.test(await page.textContent('.music-studio-start')))failures.push(studio+' '+width+': no Goldhub download button in the card');
    if(studio.startsWith('music')&&await page.$('.music-studio-start button[disabled]'))failures.push(studio+' '+width+': the card button is disabled');
    const problems=await page.evaluate(measure);
    await page.screenshot({path:path.join(out,studio.replace(/\W+/g,'-')+'-'+width+'x'+height+'.png')});
@@ -87,6 +90,10 @@ code+=String.raw`
   await page.waitForFunction(()=>/Install music runtime/.test(document.querySelector('.music-studio-start')?.textContent||''),null,{timeout:8000}).catch(()=>failures.push('cancel did not return to the install button'));
   const routes=await page.evaluate(()=>fixture.calls.map(c=>c.route));
   for(const route of ['/music-runtime/status','/music-runtime/install','/music-runtime/cancel'])if(!routes.includes(route))failures.push('install flow never called '+route);
+  await page.getByText('Install models',{exact:true}).click();
+  await page.getByRole('button',{name:'Install ACE Music V1 Flash'}).click();
+  await page.getByRole('button',{name:'Downloading the ACE Music model'}).waitFor({timeout:8000});
+  if(!await page.evaluate(()=>fixture.calls.some(call=>call.route==='/ace-music/install')))failures.push('ACE Music install did not reach the PC');
   await page.close();
  }finally{await browser.close();server.close();}
  if(errors.length)failures.push(...errors);

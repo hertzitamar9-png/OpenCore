@@ -20,6 +20,36 @@ export const installClaudeBridge = () => invoke<ClaudeBridgeStatus>('install_cla
 export interface MusicStudioStatus { installed: boolean; running: boolean; owned: boolean; url: string | null; folder: string; modelLoaded: boolean; integrationCurrent?: boolean; error: string | null }
 export const musicStudioStatus = (): Promise<MusicStudioStatus> => desktop() ? invoke<MusicStudioStatus>('music_studio_status') : Promise.resolve({ installed: false, running: false, owned: false, url: null, folder: '', modelLoaded: false, error: null });
 export const startMusicStudio = () => invoke<MusicStudioStatus>('start_music_studio');
+export async function musicStudioRequest(path: string, body?: object): Promise<unknown> {
+  if (!/^\/(studio-music|ace-music)\/[a-z-]+$/.test(path)) throw new Error('Unsupported music action.');
+  const {hubBridge} = await sharedRead('runtime_setup_probe', () => invoke<{hubBridge?: {available: boolean; url: string; secret: string; authHeader?: string}}>('runtime_setup_probe'));
+  if (!hubBridge?.available || !/^http:\/\/127\.0\.0\.1:\d+$/.test(hubBridge.url)) throw new Error('The PC music service is unavailable.');
+  const response = await fetch(hubBridge.url + '/api' + path, {
+    headers: {'Content-Type': 'application/json', [hubBridge.authHeader || 'X-OpenCore-Hub-Secret']: hubBridge.secret},
+    ...(body === undefined ? {} : {method: 'POST', body: JSON.stringify(body)}),
+  });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || 'The PC music service could not complete this action.');
+  return value;
+}
+export interface AceMusicStatus { installed: boolean; busy: boolean; stage: string; error: string | null }
+export async function aceMusicRequest(action: "status" | "install" | "open"): Promise<AceMusicStatus & {url?: string}> {
+  const {hubBridge: bridge} = await invoke<{hubBridge?: {available: boolean; url: string; secret: string; authHeader?: string}}>('runtime_setup_probe');
+  if (!bridge?.available) throw new Error('The PC music service is unavailable.');
+  const endpoint = new URL(bridge.url);
+  if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1' || !endpoint.port || !bridge.secret) {
+    throw new Error('The PC music service returned an invalid address.');
+  }
+  const response = await fetch(endpoint.origin + '/api/ace-music/' + action, {
+    method: action === 'status' ? 'GET' : 'POST',
+    headers: {'Content-Type': 'application/json', [bridge.authHeader || 'X-OpenCore-Hub-Secret']: bridge.secret},
+    ...(action === 'status' ? {} : {body: '{}'}),
+  });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || 'ACE Music request failed.');
+  return value;
+}
+
 export interface AppUpdateCheck { currentVersion: string; available: boolean; version: string | null }
 export const checkLatestAppVersion = (): Promise<AppUpdateCheck> => desktop()
   ? invoke<AppUpdateCheck>('check_latest_app_version')

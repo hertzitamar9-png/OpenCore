@@ -89161,6 +89161,366 @@
       ]
     },
     {
+      "id": "hf-c38eb94a56850d30426ed973",
+      "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+      "revision": "fe50591c889c2beeb957f0bc39a9bec23783846f",
+      "variantKey": "gguf:Nanbeige4.3-3B-Q4_K_M.gguf",
+      "name": "Nanbeige4.3-3B · Q4_K_M",
+      "quantization": "Q4_K_M",
+      "format": "gguf",
+      "subdirectory": "",
+      "category": "text",
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "text"
+      ],
+      "bytes": 2793675360,
+      "files": [
+        {
+          "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+          "revision": "fe50591c889c2beeb957f0bc39a9bec23783846f",
+          "filename": "Nanbeige4.3-3B-Q4_K_M.gguf",
+          "bytes": 2793675360,
+          "sha256": "13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "installable": true,
+      "reason": null,
+      "modelType": "nanbeige",
+      "architectures": [],
+      "runtime": {
+        "adapter": "gguf",
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "The pinned Windows runtime prepares automatically; actual generation is checked after installation. Vision and action-harness execution are unverified."
+      },
+      "private": false,
+      "gated": false,
+      "sourceUrl": "https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF",
+      "status": "not-installed",
+      "contextTokens": 32768,
+      "memoryMode": "echo",
+      "familyId": "hf-nanbeige-4-3-3b",
+      "familyLabel": "Nanbeige4.3-3B",
+      "originalRepository": "Nanbeige/Nanbeige4.3-3B",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "text",
+      "builtInDescription": "Official Nanbeige4.3-3B GGUF for local chat and coding.",
+      "license": "apache-2.0",
+      "managedEngine": "flint-cpu-v1",
+      "catalogOrder": 0,
+      "echoWorkingWindowTokens": 32768,
+      "outputsText": true,
+      "supportsTextGeneration": true,
+      "operatingModes": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true
+        }
+      ],
+      "publishedContextTokens": null,
+      "modeAvailability": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        }
+      ]
+    },
+    {
+      "id": "hf-fcaaf49f6b4e1060bdeb7384",
+      "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+      "revision": "fe50591c889c2beeb957f0bc39a9bec23783846f",
+      "variantKey": "gguf:Nanbeige4.3-3B-Q6_K.gguf",
+      "name": "Nanbeige4.3-3B · Q6_K",
+      "quantization": "Q6_K",
+      "format": "gguf",
+      "subdirectory": "",
+      "category": "text",
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "text"
+      ],
+      "bytes": 3722832480,
+      "files": [
+        {
+          "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+          "revision": "fe50591c889c2beeb957f0bc39a9bec23783846f",
+          "filename": "Nanbeige4.3-3B-Q6_K.gguf",
+          "bytes": 3722832480,
+          "sha256": "5d89fb9600b8ffa82a5291f13b5f1f7f6a3ff38d1c6158668621fbbff4bfca1c",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "installable": true,
+      "reason": null,
+      "modelType": "nanbeige",
+      "architectures": [],
+      "runtime": {
+        "adapter": "gguf",
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "The pinned Windows runtime prepares automatically; actual generation is checked after installation. Vision and action-harness execution are unverified."
+      },
+      "private": false,
+      "gated": false,
+      "sourceUrl": "https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF",
+      "status": "not-installed",
+      "contextTokens": 32768,
+      "memoryMode": "echo",
+      "familyId": "hf-nanbeige-4-3-3b",
+      "familyLabel": "Nanbeige4.3-3B",
+      "originalRepository": "Nanbeige/Nanbeige4.3-3B",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "text",
+      "builtInDescription": "Official Nanbeige4.3-3B GGUF for local chat and coding.",
+      "license": "apache-2.0",
+      "managedEngine": "flint-cpu-v1",
+      "catalogOrder": 0,
+      "echoWorkingWindowTokens": 32768,
+      "outputsText": true,
+      "supportsTextGeneration": true,
+      "operatingModes": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true
+        }
+      ],
+      "publishedContextTokens": null,
+      "modeAvailability": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        }
+      ]
+    },
+    {
+      "id": "hf-4d2e01ecde3521616db3b653",
+      "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+      "revision": "fe50591c889c2beeb957f0bc39a9bec23783846f",
+      "variantKey": "gguf:Nanbeige4.3-3B-Q8_0.gguf",
+      "name": "Nanbeige4.3-3B · Q8_0",
+      "quantization": "Q8_0",
+      "format": "gguf",
+      "subdirectory": "",
+      "category": "text",
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "text"
+      ],
+      "bytes": 4434786912,
+      "files": [
+        {
+          "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+          "revision": "fe50591c889c2beeb957f0bc39a9bec23783846f",
+          "filename": "Nanbeige4.3-3B-Q8_0.gguf",
+          "bytes": 4434786912,
+          "sha256": "ce7e36fe9782fbe45d960d3dcca0fce46026b7cffdc7c209ddb8b10b75aad097",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "installable": true,
+      "reason": null,
+      "modelType": "nanbeige",
+      "architectures": [],
+      "runtime": {
+        "adapter": "gguf",
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "The pinned Windows runtime prepares automatically; actual generation is checked after installation. Vision and action-harness execution are unverified."
+      },
+      "private": false,
+      "gated": false,
+      "sourceUrl": "https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF",
+      "status": "not-installed",
+      "contextTokens": 32768,
+      "memoryMode": "echo",
+      "familyId": "hf-nanbeige-4-3-3b",
+      "familyLabel": "Nanbeige4.3-3B",
+      "originalRepository": "Nanbeige/Nanbeige4.3-3B",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "text",
+      "builtInDescription": "Official Nanbeige4.3-3B GGUF for local chat and coding.",
+      "license": "apache-2.0",
+      "managedEngine": "flint-cpu-v1",
+      "catalogOrder": 0,
+      "echoWorkingWindowTokens": 32768,
+      "outputsText": true,
+      "supportsTextGeneration": true,
+      "operatingModes": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true
+        }
+      ],
+      "publishedContextTokens": null,
+      "modeAvailability": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        }
+      ]
+    },
+    {
+      "id": "hf-5fc6b71a1e0c83ee3a30afcc",
+      "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+      "revision": "fe50591c889c2beeb957f0bc39a9bec23783846f",
+      "variantKey": "gguf:Nanbeige4.3-3B-BF16.gguf",
+      "name": "Nanbeige4.3-3B · BF16",
+      "quantization": "BF16",
+      "format": "gguf",
+      "subdirectory": "",
+      "category": "text",
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "text"
+      ],
+      "bytes": 8343845472,
+      "files": [
+        {
+          "repository": "Nanbeige/Nanbeige4.3-3B-GGUF",
+          "revision": "fe50591c889c2beeb957f0bc39a9bec23783846f",
+          "filename": "Nanbeige4.3-3B-BF16.gguf",
+          "bytes": 8343845472,
+          "sha256": "dabbb25b4fb947d991e4a2071fe89216ac7784f0bd6f4058ea75ca8874db350b",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "installable": true,
+      "reason": null,
+      "modelType": "nanbeige",
+      "architectures": [],
+      "runtime": {
+        "adapter": "gguf",
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "The pinned Windows runtime prepares automatically; actual generation is checked after installation. Vision and action-harness execution are unverified."
+      },
+      "private": false,
+      "gated": false,
+      "sourceUrl": "https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF",
+      "status": "not-installed",
+      "contextTokens": 32768,
+      "memoryMode": "echo",
+      "familyId": "hf-nanbeige-4-3-3b",
+      "familyLabel": "Nanbeige4.3-3B",
+      "originalRepository": "Nanbeige/Nanbeige4.3-3B",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "text",
+      "builtInDescription": "Official Nanbeige4.3-3B GGUF for local chat and coding.",
+      "license": "apache-2.0",
+      "managedEngine": "flint-cpu-v1",
+      "catalogOrder": 0,
+      "echoWorkingWindowTokens": 32768,
+      "outputsText": true,
+      "supportsTextGeneration": true,
+      "operatingModes": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true
+        }
+      ],
+      "publishedContextTokens": null,
+      "modeAvailability": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        }
+      ]
+    },
+    {
       "id": "hf-6e616e626569676565787472",
       "repository": "local/Nanbeige-Extreme",
       "revision": "527d4a61bdbac641176cd1677d269c7eb4a50e72",

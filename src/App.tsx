@@ -1742,7 +1742,13 @@ export default function App({ initialView = "overview" }: { initialView?: View }
         compactAtTokens={appearance.compactAtTokens}
       /></div>
     </div>;
-  const sectionContent = view === 'conversations' ? conversationContent : view === "runtime"
+  const pcStudioName = ({music: 'Music Studio', assets: 'Assets Studio', media: 'Media Studio', learning: 'Learning Studio'} as Record<string, string>)[view];
+  const sectionContent = Reflect.get(globalThis, '__OPENCORE_PHONE__') && pcStudioName
+    ? <section className="audio-card phone-execution-card"><h2>{pcStudioName}</h2>
+      <p>The studio runtimes for this workspace run on your PC. Connect your PC to use the studio here.</p>
+      <button type="button" onClick={() => Reflect.get(globalThis, '__opencoreExecutionSettings')?.()}>Choose Paired PC</button>
+    </section>
+    : view === 'conversations' ? conversationContent : view === "runtime"
       ? <RuntimeView snapshot={snapshot} selectedProfile={selectedProfile} setSelectedProfile={setSelectedProfile} runtimeAction={runtimeAction} actions={{ start, stop, restart, navigate: setView, notice: setNotice }} />
       : view === 'music' ? <MusicStudio runtimeActive={running} onNotice={setNotice} />
       : view === 'assets' ? <GameDevStudio key={assetCategory} initialCategory={assetCategory} onNotice={setNotice} onBrowseModels={() => setView('models')} />

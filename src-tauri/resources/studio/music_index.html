@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>YuE2 Studio</title>
+<title>Music Studio</title>
 <style>
 :root{--bg:#0b111a;--panel:#121e2c;--panel2:#192c40;--field:#080f18;--line:#29415d;--text:#e8f0f9;--muted:#9aafc8;--accent:#72aff7;--accent2:#245ca8;--good:#4cc38a;--warn:#f0b35a;--bad:#ff6b6b}
 *{box-sizing:border-box}
@@ -71,7 +71,7 @@ pre.score{max-height:160px;overflow:auto;background:var(--field);border:1px soli
 </head>
 <body>
 <header>
-  <h1><span>YuE2</span> Studio</h1>
+  <h1><span>Music</span> Studio</h1>
   <span class="hint" id="gpu">Connecting…</span>
   <span class="row" style="margin-left:auto">
     <select id="presetSelect" aria-label="Saved presets" style="width:auto"><option value="">Presets…</option></select>
@@ -87,7 +87,7 @@ pre.score{max-height:160px;overflow:auto;background:var(--field);border:1px soli
     <div class="card">
       <h2>Song</h2>
       <label class="lbl" for="songModel">Model</label>
-      <select id="songModel"><option value="yue2">YuE2</option></select>
+      <select id="songModel" disabled><option value="">Checking installed models…</option></select>
       <p class="hint" id="songModelStatus"></p>
       <label class="lbl" for="title">Title (used for the folder name)</label>
       <input type="text" id="title" placeholder="My song">
@@ -364,7 +364,7 @@ function apply(s) {
 function syncModeUi() {
   const off = document.querySelector("input[name=cot]:checked").value === "off";
   const running = lastStatus === "running" || lastWorkerActive || cancelPending;
-  const missing = (INFO?.song_models || []).some(model => model.id === $("#songModel").value && !model.installed);
+  const missing = !$("#songModel").value || (INFO?.song_models || []).some(model => model.id === $("#songModel").value && !model.installed);
   $("#go").disabled = running || missing;
   $("#planBtn").disabled = off || running || missing;
   $("#useScore").disabled = off;
@@ -524,14 +524,15 @@ async function updatePreset(name, settings) {
   renderPresets();
 }
 function renderSongModels() {
-  const models = INFO?.song_models;
-  if (!models?.length) return;
+  const models = (INFO?.song_models ?? [{id: "yue2", label: "YuE2", installed: INFO?.weights_present === true}])
+    .filter(model => model.installed === true);
   const select = $("#songModel");
   const selected = select.value;
-  select.replaceChildren(...models.map(model => el("option", {value: model.id}, model.label)));
+  const options = models.map(model => el("option", {value: model.id}, model.label));
+  select.replaceChildren(...(options.length ? options : [el("option", {value: ""}, "No installed song models")]));
+  select.disabled = !models.length;
   if (models.some(model => model.id === selected)) select.value = selected;
-  const current = models.find(model => model.id === select.value);
-  $("#songModelStatus").textContent = current?.installed ? "" : `Download ${current.label} in OpenCore’s Music workspace to generate with it.`;
+  $("#songModelStatus").textContent = models.length ? "" : "Choose a model from Install models to get started.";
   syncModeUi();
 }
 function renderPresets() {
@@ -549,6 +550,11 @@ async function init() {
   try { INFO = await api("/api/info"); } catch (e) { $("#gpu").textContent = "Studio server is not running — start it with studio\\start.bat"; return; }
   buildControls();
   renderSongModels();
+  const requestedModel = new URLSearchParams(location.search).get("model");
+  if ([...$("#songModel").options].some(option => option.value === requestedModel)) {
+    $("#songModel").value = requestedModel;
+    renderSongModels();
+  }
   const defaults = collect("song");
   refreshInfo(); renderPresets();
   api("/api/presets").then(presets => { diskPresets = presets; renderPresets(); }).catch(() => {});

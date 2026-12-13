@@ -71,7 +71,7 @@ public final class MobileActivity extends Activity {
         FrameLayout stage=new FrameLayout(this);root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         web=new WebView(this);web.setBackgroundColor(0xff0b1118);stage.addView(web,new FrameLayout.LayoutParams(-1,-1));
         browser=new PhoneBrowser(this,stage,web);
-        connectionPanel=new ConnectionPanel(this,connection.name,new String[]{"Secure PC connection","Latest app interface","Your chats and tools"},()->connect(),()->finish(),()->DeviceRouting.settings(this));connectionPanel.change.setText("Phone or PC");stage.addView(connectionPanel,new FrameLayout.LayoutParams(-1,-1));
+        connectionPanel=new ConnectionPanel(this,connection.name,new String[]{"Secure PC connection","Latest app interface","Your chats and tools"},()->connect(),()->finish(),this::editPcAddress);connectionPanel.change.setText("Change PC address");stage.addView(connectionPanel,new FrameLayout.LayoutParams(-1,-1));
         status=label("");status.setTextSize(12);status.setVisibility(View.GONE);root.addView(status);
         WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);settings.setAllowContentAccess(true);settings.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -102,7 +102,7 @@ public final class MobileActivity extends Activity {
             if(!remoteSession.accept(attempt,next,sessionResult.optString("uiRevision","")))return;
             session=next;uiRevision=sessionResult.optString("uiRevision","");if(!opened||!ui.ready)nonce=nextNonce;preferencesSeed=preferences.optJSONObject("values");pollFailures=0;wasOffline=false;
             runOnUiThread(()->{if(destroyed||connection!=selected||!remoteSession.isCurrent(attempt))return;if(opened&&ui.ready){generation++;bindPage(true);connectionPanel.setVisibility(View.GONE);}else{connectionPanel.showProgress("Opening your app","Loading conversations, models and tools. You’ll be ready in a moment.",2);openPage();}ui.refresh();});
-        }catch(Exception error){runOnUiThread(()->{if(!destroyed&&remoteSession.isCurrent(attempt)){if(!opened)openPage();connectionPanel.setVisibility(View.GONE);status("PC offline · cached interface. PC actions need a connection. "+ConnectionMessages.forError(error));}});}
+        }catch(Exception error){runOnUiThread(()->{if(!destroyed&&remoteSession.isCurrent(attempt)){if(!opened)openPage();connectionPanel.showError("PC unavailable",ConnectionMessages.forError(error)+" Saved address: "+selected.endpoint,0);}});}
         finally{reconnecting.set(false);}});
     }
 
@@ -156,7 +156,7 @@ public final class MobileActivity extends Activity {
             if(kind.equals("phone-ui-safe")){ui.safe(value.optString("ticket"),value.optBoolean("safe"));return;}
             if(kind.equals("phone-execution-settings")){ok(id,null,targetGeneration);DeviceRouting.settings(this);return;}
             if(kind.equals("phone-disconnect")){ok(id,null,targetGeneration);removePc();return;}
-            if(kind.equals("phone-ready")){connectionPanel.setVisibility(View.GONE);if(session!=null)status("");ui.healthy();return;}
+            if(kind.equals("phone-ready")){if(session!=null){connectionPanel.setVisibility(View.GONE);status("");}ui.healthy();return;}
             if(kind.equals("phone-startup-error")){if(session!=null)ui.startupFailed();connectionPanel.setVisibility(View.GONE);status("The PC workspace is unavailable. Reconnecting keeps your saved chats and models.");return;}
             if(kind.equals("phone-dialog")){showPhoneDialog(id,value.optString("command",""),value.optJSONObject("args"),targetGeneration);return;}
             if(kind.equals("phone-open")){openLink(id,value.optJSONObject("args"),targetGeneration);return;}
@@ -397,6 +397,36 @@ public final class MobileActivity extends Activity {
     static byte[] read(InputStream input,int limit)throws IOException{
         ByteArrayOutputStream output=new ByteArrayOutputStream();byte[] buffer=new byte[32768];int count;
         while((count=input.read(buffer))!=-1){if(output.size()+count>limit)throw new IOException("The selected file is larger than the supported limit.");output.write(buffer,0,count);}return output.toByteArray();
+    }
+
+    void editPcAddress() {
+        Connection current = connection;
+        if (current == null) return;
+        EditText address = new EditText(this);
+        address.setSingleLine(true);
+        address.setText(current.endpoint);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("Change PC address")
+            .setMessage("Use the local address shown in OpenCore on your PC. This keeps your saved pairing.")
+            .setView(address).setNegativeButton("Cancel", null).setPositiveButton("Reconnect", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            try {
+                String endpoint = address.getText().toString().trim();
+                if (!endpoint.contains("://")) endpoint = "https://" + endpoint;
+                Connection updated = new Connection(endpoint, current.pin, current.token);
+                updated.name = current.name;
+                updated.save(this);
+                connection = updated;
+                remoteSession.cancel();
+                session = null;
+                nextReconnectAt = 0;
+                dialog.dismiss();
+                connect();
+            } catch (Exception error) {
+                address.setError("Enter the PC address and port, for example 192.168.1.10:58220.");
+            }
+        }));
+        dialog.show();
     }
 
     void removePc(){Connection selected=connection;new AlertDialog.Builder(this).setTitle("Remove "+selected.name+"?").setMessage("This phone will no longer reconnect. If the PC is offline, remove this phone later in PC settings.")

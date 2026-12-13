@@ -2,7 +2,7 @@
   "schema": 1,
   "requirement": "At least five distinct named published packages per built-in checkpoint",
   "allModelsMeetMinimum": false,
-  "families": 620,
+  "families": 621,
   "withFive": 241,
   "models": [
     {
@@ -5198,6 +5198,17 @@
       "readyToInstallChoices": false,
       "source": "native catalog",
       "repositories": []
+    },
+    {
+      "id": "hf-nanbeige-4-3-3b",
+      "label": "Nanbeige4.3-3B",
+      "category": "text",
+      "quantizations": 4,
+      "readyToInstallChoices": false,
+      "source": "bundled packages",
+      "repositories": [
+        "Nanbeige/Nanbeige4.3-3B-GGUF"
+      ]
     },
     {
       "id": "local-nanbeige-extreme",

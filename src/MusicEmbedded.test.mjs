@@ -7,8 +7,9 @@ function studio() {
   const dom = new JSDOM(html, {runScripts: 'outside-only', url: 'http://127.0.0.1:7860'});
   const code = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\ninit\(\);\s*$/, '');
   dom.window.eval(code + `
-    INFO = {defaults:{abc:{},semantic:{max_tokens:2000,min_tokens:0},ode_steps:32}};
+    INFO = {weights_present:true,defaults:{abc:{},semantic:{max_tokens:2000,min_tokens:0},ode_steps:32}};
     buildControls();
+    renderSongModels();
     window.controls = {renderStatus,cancelGeneration,poll,refreshInfo,setSnapshot(value){lastSnapshot=value;lastStatus=value.status;lastWorkerActive=value.worker_active===true;}};
   `);
   return {dom, controls: dom.window.controls};
@@ -29,7 +30,7 @@ it('the embedded Cancel button responds before its HTTP request completes and bl
   expect(dom.window.document.querySelector('#cancel').hidden).toBe(true);
   respond({ok:true,json:async()=>({ok:true,status:'cancelled',worker_active:true})});
   await pending;
-  fetch.mockImplementation(url=>Promise.resolve({ok:true,json:async()=>url==='/api/history'?[]:url==='/api/info'?{model_loaded:false}:{status:'cancelled',worker_active:false}}));
+  fetch.mockImplementation(url=>Promise.resolve({ok:true,json:async()=>url==='/api/history'?[]:url==='/api/info'?{model_loaded:false,weights_present:true}:{status:'cancelled',worker_active:false}}));
   await controls.poll();
   expect(dom.window.document.querySelector('#statusText')?.textContent).toBe('Cancelled');
   expect(dom.window.document.querySelector('#go').disabled).toBe(false);
@@ -56,5 +57,20 @@ it('keeps the studio heading generic while hardware remains available in its too
   await controls.refreshInfo();
   expect(dom.window.document.querySelector('#gpu')?.textContent).toBe('Local music runtime · model loads on first generate');
   expect(dom.window.document.querySelector('#gpu').title).toBe('Detected hardware: Fixture GPU · 16 GB');
+  await close(dom);
+});
+
+it('shows only installed models and disables generation when none are installed', async()=>{
+  const {dom, controls} = studio();
+  const qty = (selector) => dom.window.document.querySelector(selector);
+  Object.assign(dom.window, {fetch: vi.fn().mockResolvedValue({ok:true, json:async()=>({
+    song_models: [{id:'yue2',label:'YuE2',installed:false}, {id:'yue2-rs-ftw-4-6b',label:'YuE2 RS FTW 4.6B',installed:true}],
+  })})});
+  await controls.refreshInfo();
+  expect([...qty('#songModel').options].map(option=>option.value)).toEqual(['yue2-rs-ftw-4-6b']);
+  dom.window.fetch.mockResolvedValue({ok:true,json:async()=>({song_models:[{id:'yue2',label:'YuE2',installed:false}]})});
+  await controls.refreshInfo();
+  expect(qty('#songModel').disabled).toBe(true);
+  expect(qty('#go').disabled).toBe(true);
   await close(dom);
 });

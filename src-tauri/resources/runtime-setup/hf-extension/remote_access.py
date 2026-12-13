@@ -509,7 +509,8 @@ class RemoteAccess:
         if appdata:
             app_root = Path(appdata).resolve() / 'ai.opencore.control-center'
             self.media_roots.update({'app-artifacts': app_root / 'artifacts', 'app-studio': app_root / 'studio'})
-        self.output_extensions = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm', '.html', '.pdf', '.txt', '.glb', '.zip', '.wav', '.mp3', '.flac', '.ogg', '.gltf', '.obj', '.stl', '.csv', '.md'}
+        self.output_extensions = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm', '.html', '.pdf', '.txt', '.glb', '.zip', '.wav', '.mp3', '.flac', '.ogg', '.gltf', '.obj', '.stl', '.csv', '.md',
+                                  '.opus', '.m4a', '.json', '.jsonl', '.srt', '.vtt', '.fbx', '.ply'}
 
     def config(self):
         try:

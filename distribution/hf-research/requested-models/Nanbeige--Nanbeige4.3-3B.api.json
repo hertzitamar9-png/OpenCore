@@ -1,0 +1,235 @@
+{
+  "_id": "6b175ff1c9917c76b756c7f4",
+  "id": "Nanbeige/Nanbeige4.3-3B",
+  "private": false,
+  "pipeline_tag": "text-generation",
+  "library_name": "transformers",
+  "tags": [
+    "transformers",
+    "safetensors",
+    "nanbeige",
+    "text-generation",
+    "llm",
+    "agent",
+    "conversational",
+    "custom_code",
+    "en",
+    "zh",
+    "base_model:Nanbeige/Nanbeige4.2-3B",
+    "base_model:finetune:Nanbeige/Nanbeige4.2-3B",
+    "license:apache-2.0",
+    "eval-results",
+    "region:us"
+  ],
+  "downloads": 8899,
+  "likes": 1185,
+  "modelId": "Nanbeige/Nanbeige4.3-3B",
+  "author": "Nanbeige",
+  "sha": "2840e39d4ab71e0b7fc34c9ee2b3acfcae134a12",
+  "lastModified": "2026-12-11T05:36:43.000Z",
+  "gated": false,
+  "disabled": false,
+  "widgetData": [
+    {
+      "text": "Hi, what can you help me with?"
+    },
+    {
+      "text": "What is 84 * 3 / 2?"
+    },
+    {
+      "text": "Tell me an interesting fact about the universe!"
+    },
+    {
+      "text": "Explain quantum computing in simple terms."
+    }
+  ],
+  "model-index": null,
+  "config": {
+    "architectures": [
+      "NanbeigeForCausalLM"
+    ],
+    "auto_map": {
+      "AutoConfig": "configuration_nanbeige.NanbeigeConfig",
+      "AutoModel": "modeling_nanbeige.NanbeigeModel",
+      "AutoModelForCausalLM": "modeling_nanbeige.NanbeigeForCausalLM"
+    },
+    "model_type": "nanbeige",
+    "tokenizer_config": {
+      "use_default_system_prompt": false,
+      "bos_token": "<|im_start|>",
+      "eos_token": "<|im_end|>",
+      "unk_token": "<unk>",
+      "pad_token": "<unk>",
+      "chat_template": "\n\n{%- macro visible_text(content) -%}\n    {%- if content is string -%}\n        {{- content }}\n    {%- elif content is iterable and content is not mapping -%}\n        {%- for item in content -%}\n            {%- if item is mapping and item.type == 'text' -%}\n                {{- item.text }}\n            {%- elif item is string -%}\n                {{- item }}\n            {%- elif item is mapping and item.type in ['image', 'image_url', 'video', 'video_url', 'audio', 'audio_url', 'input_audio'] -%}\n                {%- set media_type = item.type | replace('_url', '') | replace('input_', '') -%}\n                {{- \"<reminder>You are unable to process this \" ~ media_type ~ \" because you don't have multi-modal input ability. Try different methods.</reminder>\" }}\n            {%- endif -%}\n        {%- endfor -%}\n    {%- else -%}\n        {{- content }}\n    {%- endif -%}\n{%- endmacro -%}\n\n\n{%- set tool_call_format = tool_call_format if tool_call_format is defined else 'xml' %}\n{%- if tools %}\n    {{- '<|im_start|>system\\n' }}    \n    {%- if messages|length > 0 and messages[0].get('role', '') == 'system' %}\n        {{- visible_text(messages[0].content) + '\\n\\n' }}\n    {%- else %} \n        {{- '你是一位工具函数调用专家，你会得到一个问题和一组可能的工具函数。根据问题，你需要进行一个或多个函数/工具调用以实现目的，请尽量尝试探索通过工具解决问题。\\n如果没有一个函数可以使用，请直接使用自然语言回复用户。\\n如果给定的问题缺少函数所需的参数，请使用自然语言进行提问，向用户询问必要信息。\\n如果调用结果已经足够回答用户问题，请对历史结果进行总结，使用自然语言回复用户。' }} \n    {%- endif %}\n\n    {{- \"# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    \n    {%- if tool_call_format == 'json' %}\n        {{- \"\\n</tools>\\n\\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\\n\" }}\n        {{- '<tool_call>\\n{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}\\n</tool_call><|im_end|>\\n' }}\n    {%- else %}\n        {{- \"\\n</tools>\\n\\nFor each function call, output the function name and arguments within the following XML format:\\n\" }}\n        {{- '<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call><|im_end|>\\n' }}\n    {%- endif %}\n    \n{%- else %}\n    {%- if messages|length > 0 and messages[0].get('role', '') == 'system' %}\n        {{- '<|im_start|>system\\n' + visible_text(messages[0].content) + '<|im_end|>\\n' }}\n    {%- else %} \n        {{- '<|im_start|>system\\n你是南北阁，一款由BOSS直聘自主研发并训练的专业大语言模型。<|im_end|>\\n' }} \n    {%- endif %}\n{%- endif %}\n\n{%- set ns = namespace(multi_step_tool=true, last_query_index=messages|length - 1) %}\n{%- for message in messages[::-1] %}\n    {%- set index = (messages|length - 1) - loop.index0 %}\n    {%- if ns.multi_step_tool and message.get('role', '') == \"user\" and visible_text(message.content) is string and not(visible_text(message.content).startswith('<tool_response>') and visible_text(message.content).endswith('</tool_response>')) %}\n        {%- set ns.multi_step_tool = false %}\n        {%- set ns.last_query_index = index %}\n    {%- endif %}\n{%- endfor %}\n\n{%- for message in messages %}\n    {%- if visible_text(message.content) is string %}\n        {%- set content = visible_text(message.content) %}\n    {%- else %}\n        {%- set content = '' %}\n    {%- endif %}\n    \n    {%- if message.get('role', '') == \"system\" %}\n        {%- if not loop.first %}\n            {{- raise_exception('System message must be at the beginning.') }}\n        {%- endif %}\n        \n    {%- elif message.get('role', '') == \"assistant\" %}\n        {%- set reasoning_content = '' %}\n        {%- if message.reasoning_content is string %}\n            {%- set reasoning_content = message.reasoning_content %}\n        {%- else %}\n            {%- if '</think>' in content %}\n                {%- set reasoning_content = content.split('</think>')[0].rstrip('\\n').split('<think>')[-1].lstrip('\\n') %}\n                {%- set content = content.split('</think>')[-1].lstrip('\\n').rstrip('\\n') %}\n            {%- endif %}\n        {%- endif %}\n        {%- set content = content|trim %}\n        {%- set reasoning_content = reasoning_content|trim %}\n        \n        {%- if (preserve_thinking is defined and preserve_thinking is false) and (loop.index0 < ns.last_query_index) %}\n            {{- '<|im_start|>' + message.get('role', '') + '\\n<think>\\n\\n</think>\\n\\n' + content }}\n        {%- else %}\n            {{- '<|im_start|>' + message.get('role', '') + '\\n<think>\\n' + reasoning_content + '\\n</think>\\n\\n' + content }}\n        {%- endif %}\n        \n        {%- if message.tool_calls and message.tool_calls is iterable and message.tool_calls is not mapping %}\n            {%- if tool_call_format == 'json' %}\n                {%- for tool_call in message.tool_calls %}\n                    {%- if (loop.first and content) or (not loop.first) %}\n                        {{- '\\n' }}\n                    {%- endif %}\n                    {%- if tool_call.function %}\n                        {%- set tool_call = tool_call.function %}\n                    {%- endif %}\n                    {{- '<tool_call>\\n{\"name\": \"' }}\n                    {{- tool_call.name }}\n                    {{- '\", \"arguments\": ' }}\n                    {%- if tool_call.arguments is string %}\n                        {{- tool_call.arguments }}\n                    {%- else %}\n                        {{- tool_call.arguments | tojson }}\n                    {%- endif %}\n                    {{- '}\\n</tool_call>' }}\n                {%- endfor %}\n            {%- else %}\n                {%- for tool_call in message.tool_calls %}\n                    {%- if tool_call.function is defined %}\n                        {%- set tool_call = tool_call.function %}\n                    {%- endif %}\n                    \n                    {%- if loop.first %}\n                        {%- if content|trim %}\n                            {{- '\n\n<tool_call>\n<function=' + tool_call.name + '>\n' }}\n                        {%- else %}\n                            {{- '<tool_call>\n<function=' + tool_call.name + '>\n' }}\n                        {%- endif %}\n                    {%- else %}\n                        {{- '\n<tool_call>\n<function=' + tool_call.name + '>\n' }}\n                    {%- endif %}\n                    \n                    {%- if tool_call.arguments is defined %}\n                        {%- for args_name, args_value in tool_call.arguments|items %}\n                            {{- '<parameter=' + args_name + '>\n' }}\n                            {%- set args_value = args_value | string if args_value is string else args_value | tojson | safe %}\n                            {{- args_value }}\n                            {{- '\n</parameter>\n' }}\n                        {%- endfor %}\n                    {%- endif %}\n                    {{- '</function>\n</tool_call>' }}\n                {%- endfor %}\n            {%- endif %}\n        {%- endif %}\n        {{- '<|im_end|>\\n' }}\n        \n    {%- elif message.get('role', '') == \"tool\" %}\n        {%- if loop.previtem and loop.previtem.get('role', '') != \"tool\" %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- content }}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or loop.nextitem.get('role', '') != \"tool\" %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- elif message.get('role', '') != '' %}\n        {{- '<|im_start|>' + message.get('role', '') + '\\n' + content + '<|im_end|>' + '\\n' }}\n    {%- endif %}\n{%- endfor %}\n\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n    \n    {%- if enable_thinking is defined and enable_thinking is false %}\n        {{- '<think>\n\n</think>\n\n' }}\n    {%- else %}\n        {{- '<think>\n' }}\n    {%- endif %}\n    \n{%- endif %}\n"
+    }
+  },
+  "cardData": {
+    "license": "apache-2.0",
+    "language": [
+      "en",
+      "zh"
+    ],
+    "library_name": "transformers",
+    "pipeline_tag": "text-generation",
+    "tags": [
+      "llm",
+      "nanbeige",
+      "agent"
+    ],
+    "base_model": [
+      "Nanbeige/Nanbeige4.2-3B"
+    ]
+  },
+  "transformersInfo": {
+    "auto_model": "AutoModelForCausalLM",
+    "custom_class": "modeling_nanbeige.NanbeigeForCausalLM",
+    "pipeline_tag": "text-generation"
+  },
+  "siblings": [
+    {
+      "rfilename": ".conversion_complete",
+      "blobId": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0
+    },
+    {
+      "rfilename": ".gitattributes",
+      "blobId": "00b04130842a6e04d67aec749d3c8817d2547532",
+      "size": 1757
+    },
+    {
+      "rfilename": "README.md",
+      "blobId": "600bf0296b4d9a13d541e5d044336b27d0e2d5a1",
+      "size": 24898
+    },
+    {
+      "rfilename": "added_tokens.json",
+      "blobId": "8805f6dd0517ef0a74400d304c63bf176b3e28ed",
+      "size": 174
+    },
+    {
+      "rfilename": "config.json",
+      "blobId": "41c25f157300173ca4310ee9e9c36b078cf45192",
+      "size": 1063
+    },
+    {
+      "rfilename": "configuration_nanbeige.py",
+      "blobId": "9441aed20bb07cd29125840a5f246f1a800b70d9",
+      "size": 10326
+    },
+    {
+      "rfilename": "figures/logo_nanbeige.png",
+      "blobId": "62bf727797043d1dd315a423133f5486a0c32790",
+      "size": 112231,
+      "lfs": {
+        "sha256": "c1bb2a0ff847de0df7d26542af510bccbdae16c16ab34f08553b4d0b05dac260",
+        "size": 112231,
+        "pointerSize": 131
+      }
+    },
+    {
+      "rfilename": "figures/nanbeige43_3b_home_figure_2x4.png",
+      "blobId": "fa83db1cc9ddc0b6d5ca60e119984f1424dbad21",
+      "size": 381389,
+      "lfs": {
+        "sha256": "8394bd5e6edb7dbfbb72cc63c5386e78cf05b8aa9815ba94e76606184d869cb8",
+        "size": 381389,
+        "pointerSize": 131
+      }
+    },
+    {
+      "rfilename": "figures/wechat.png",
+      "blobId": "6521392afe0c7f01b33f40dc4290ede7839be836",
+      "size": 8662
+    },
+    {
+      "rfilename": "generation_config.json",
+      "blobId": "b601a8d53465c13659719a8322b4f0bd0af35332",
+      "size": 187
+    },
+    {
+      "rfilename": "model-00001-of-00002.safetensors",
+      "blobId": "6fce887d4dffe4a704f55cf349064d609aee2acf",
+      "size": 4998795368,
+      "lfs": {
+        "sha256": "77c7bb12fccd97c6a8df862029a2433519b4d183222450f8f0627dcd7420fe5f",
+        "size": 4998795368,
+        "pointerSize": 135
+      }
+    },
+    {
+      "rfilename": "model-00002-of-00002.safetensors",
+      "blobId": "5c01e10183425592fe98cf63734c777cab9a0743",
+      "size": 3340829360,
+      "lfs": {
+        "sha256": "eb7d0fdba95d4491c6da9473099b5143964d398a0c68510def3ac0c3027b2405",
+        "size": 3340829360,
+        "pointerSize": 135
+      }
+    },
+    {
+      "rfilename": "model.safetensors.index.json",
+      "blobId": "4892e15b5b2f07894e115dc4981d97d2c0b61546",
+      "size": 16519
+    },
+    {
+      "rfilename": "modeling_nanbeige.py",
+      "blobId": "db45ed3250c72c5b0b98feabc6cd1fd6170c51b0",
+      "size": 90129
+    },
+    {
+      "rfilename": "report.pdf",
+      "blobId": "8e96fee20d114bc9b3603dd7733cb230735a7dea",
+      "size": 502586,
+      "lfs": {
+        "sha256": "3654c6dc153eb8ee2be0d650ed461eac78939e4a771810312e4a47f839a4c667",
+        "size": 502586,
+        "pointerSize": 131
+      }
+    },
+    {
+      "rfilename": "special_tokens_map.json",
+      "blobId": "fb83292a14c95f398736acae643c48c152b9eb71",
+      "size": 623
+    },
+    {
+      "rfilename": "tokenizer.json",
+      "blobId": "39a8c90df827f163105c35c11c00b0936f2f437c",
+      "size": 18450979,
+      "lfs": {
+        "sha256": "1d858a0fc007f22af6ae18bfa1ae52d30e398aa9cd1ea06e7777176869346a3f",
+        "size": 18450979,
+        "pointerSize": 133
+      }
+    },
+    {
+      "rfilename": "tokenizer.model",
+      "blobId": "5dc56ceef972dd0a233ce8c8100316ac1bdc089e",
+      "size": 2782298,
+      "lfs": {
+        "sha256": "fb41d04798b714520a9b075727b0226538b7330254299062742c50ec8374bc36",
+        "size": 2782298,
+        "pointerSize": 132
+      }
+    },
+    {
+      "rfilename": "tokenizer_config.json",
+      "blobId": "00946f0ef9517230d7db61f70b4ae1212936f30c",
+      "size": 11033
+    }
+  ],
+  "spaces": [
+    "VIDraft/AI-Model-Market",
+    "saksornr/Nanbeige4.3-3B-creativity-test",
+    "ginigen-ai/edge-ai-news",
+    "Monster-Code/Nanbeige-4.3-3B-Chat",
+    "jagadeesheie/nanbeige4-3b-demo"
+  ],
+  "createdAt": "2026-12-08T01:40:01.000Z",
+  "safetensors": {
+    "parameters": {
+      "BF16": 4169800704
+    },
+    "total": 4169800704
+  },
+  "usedStorage": 8362222631
+}

@@ -231,6 +231,14 @@
 .audio-studio .audio-toolbar label{display:flex;align-items:center;gap:10px}
 .audio-toolbar label{min-width:0;max-width:100%}
 .audio-toolbar select{width:auto;min-width:220px;max-width:100%}
+.music-studio .audio-toolbar select[aria-label="Song model"]:is(:hover, :focus):not(:disabled) {
+  outline: none;
+  border-color: var(--st-accent, #60a5fa);
+  background-color: color-mix(in srgb, var(--st-accent, #60a5fa) 15%, var(--st-field, #141b25));
+}
+.music-studio .audio-toolbar select[aria-label="Song model"]:focus-visible:not(:disabled) {
+  box-shadow: 0 0 0 3px var(--st-accent-soft, #60a5fa26);
+}
 .audio-toolbar small{color:var(--st-muted);font-size:var(--st-small)}
 .audio-card{padding:22px}
 .audio-capture{display:grid;justify-items:center;gap:14px;padding:44px 24px;text-align:center;border-style:dashed;border-width:1.5px;box-shadow:none;transition:border-color .15s,background .15s}

@@ -141,6 +141,8 @@
       if(command==='plugin:webview|get_all_webviews')return Promise.resolve([]);
       if(command.startsWith('plugin:dialog|'))return request({kind:'phone-dialog',command,args});
       if(command.startsWith('plugin:opener|'))return request({kind:'phone-open',command,args});
+      if(command==='open_studio_output'&&!globalThis.__OPENCORE_PHONE__)
+        return request({kind:'phone-open',command:'plugin:opener|open_path',args:{path:args.path}});
       if(command==='plugin:event|listen')return request({kind:'invoke',command,args}).then(id=>{listeners.set(id,{handler:args.handler,args,current:id});return id;});
       if(command==='plugin:event|unlisten'){const record=listeners.get(args.eventId);return request({kind:'invoke',command,args:{...args,eventId:record?.current??args.eventId}}).finally(()=>{callbacks.delete(record?.handler);listeners.delete(args.eventId);});}
       return request({kind:'invoke',command,args});

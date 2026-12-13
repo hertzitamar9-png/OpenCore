@@ -111,16 +111,18 @@
   box-shadow: none !important;
 }
 
-/* Caption buttons share one palette, including the recovered UI's close button. */
-.window-titlebar .window-controls > button {
-  background: transparent !important;
-  color: var(--theme-ink, #cbd2df) !important;
+/* Keep all three window icons the same color at rest. */
+.window-titlebar .window-controls > button,
+.window-titlebar .window-controls > button.window-close {
+  color: var(--theme-muted, #aab4c2) !important;
 }
-.window-titlebar .window-controls > button svg {
-  color: inherit !important;
+.window-titlebar .window-controls > button svg,
+.window-titlebar .window-controls > button svg :is(path, line, rect, polyline) {
   stroke: currentColor !important;
+  opacity: 1;
 }
-.window-titlebar .window-controls > button:hover {
-  background: var(--theme-highlight, #ffffff18) !important;
+.window-titlebar .window-controls > button:hover,
+.window-titlebar .window-controls > button.window-close:hover {
   color: var(--theme-ink, #cbd2df) !important;
+  background: var(--theme-highlight, #ffffff18) !important;
 }
