@@ -37,13 +37,9 @@ R.useEffect(()=>{
 },[request]);
 async function install(){setStarting(true);setError("");try{setState(await request("/ace-music/install",{precision}))}
 catch(e){setError(e.message)}finally{setStarting(false)}}
-async function open(){setStarting(true);setError("");try{
- const {url}=await request("/ace-music/open",{precision});
- if(url==="http://127.0.0.1:23765")window.open(url,"_blank","noopener,noreferrer");
-}catch(e){setError(e.message)}finally{setStarting(false)}}
 return i.jsxs("li",{children:[i.jsx("strong",{children:"ACE Music V1 Flash"})," ",
 i.jsx("select",{"aria-label":"ACE Music precision",value:precision,onChange:e=>setPrecision(e.target.value),children:["int4","int8","bf16","fp8","mxfp8"].map(v=>i.jsx("option",{value:v,children:v.toUpperCase()},v))}),
-(state?.variants?.find(v=>v.id===precision)?.installed??(precision==="int8"&&state?.installed))?(globalThis.__OPENCORE_MOBILE__?i.jsx("span",{children:"Installed on PC"}):i.jsx("button",{disabled:starting,onClick:open,children:starting?"Starting ACE Music…":"Open ACE Music"})):
+(state?.variants?.find(v=>v.id===precision)?.installed??(precision==="int8"&&state?.installed))?i.jsx("span",{children:"Installed. Choose ACE Music V1 Flash in Song model."}):
 i.jsx("button",{type:"button",disabled:starting||state?.busy||!state,onClick:install,children:state?.busy?state.stage:state?.error?"Retry ACE Music installation":"Install ACE Music V1 Flash"}),
 (error||state?.error)&&i.jsx("small",{role:"alert",children:error||state.error})]})},
 
@@ -84,9 +80,9 @@ module.exports=function applyMusicStudio(app,{editFunction,replaceOnce}){
       +'$mr?.updateAvailable&&i.jsx("button",{disabled:$mrBusy,onClick:()=>void $mrStart(),children:"Update music runtime"}),'
       +']})');
     text=replaceOnce(text,'"aria-label":"Music Studio",children:[','"aria-label":"Music Studio",children:[globalThis.__opencoreMusicRuntime.picker({i,R:p,request:$hubRequest,models:$songModels,selected:$song,choose:$setSong,download:$mrWeights,r,t,Jl,aceReady:$aceReady,setAceReady:$setAceReady}),');
-    text=replaceOnce(text,'title:"YuE2 Music Studio",src:n.url','title:"YuE2 Music Studio",src:n.url+($song==="yue2-rs-ftw-4-6b"?"?model=yue2-rs-ftw-4-6b":"")');
-    text=replaceOnce(text,'h?i.jsx("iframe",{title:"YuE2 Music Studio"','$song==="ace-music"?i.jsx(globalThis.__opencoreAcePhone,{R:p,i,request:$hubRequest}):h&&globalThis.__OPENCORE_MOBILE__?i.jsx(globalThis.__opencorePhoneMusic,{R:p,i,request:$hubRequest,model:$song}):h?i.jsx("iframe",{title:"YuE2 Music Studio"');
-    text=replaceOnce(text,'return i.jsxs("section",{className:`music-studio', 'p.useEffect(()=>{if(n?.installed&&!n.running&&!r&&!t&&$song!=="ace-music"&&!$autoMusic.current){$autoMusic.current=true;void f()}},[n?.installed,n?.running,r,t,$song]);return i.jsxs("section",{className:`music-studio');
+    text=replaceOnce(text,'title:"YuE2 Music Studio",src:n.url','title:"YuE2 Music Studio",src:n.url+($song&&$song!=="yue2"?"?model="+encodeURIComponent($song):"")');
+    text=replaceOnce(text,'h?i.jsx("iframe",{title:"YuE2 Music Studio"','h&&globalThis.__OPENCORE_MOBILE__?i.jsx(globalThis.__opencorePhoneMusic,{R:p,i,request:$hubRequest,model:$song}):h?i.jsx("iframe",{title:"YuE2 Music Studio"');
+    text=replaceOnce(text,'return i.jsxs("section",{className:`music-studio', 'p.useEffect(()=>{if(n?.installed&&!n.running&&!r&&!t&&!$autoMusic.current){$autoMusic.current=true;void f()}},[n?.installed,n?.running,r,t,$song]);return i.jsxs("section",{className:`music-studio');
     text=replaceOnce(text,'b=p.useRef(!1);','b=p.useRef(!1),$autoMusic=p.useRef(!1);');
     text=replaceOnce(text,'YuE2 · songs, editable scores, and generation controls.','Songs, editable scores, and generation controls.');
     text=replaceOnce(text,'(n==null?void 0:n.installed)&&i.jsxs("button",{onClick:()=>void ls','(n==null?void 0:n.installed)&&!globalThis.__OPENCORE_MOBILE__&&i.jsxs("button",{onClick:()=>void ls');
@@ -96,5 +92,5 @@ module.exports=function applyMusicStudio(app,{editFunction,replaceOnce}){
 module.exports.catalogSource=()=>{
   const fs=require('node:fs'), path=require('node:path');
   const panels=fs.readFileSync(path.join(__dirname,'../src/phone-music.js'),'utf8').replaceAll('export function ','function ');
-  return CATALOG+panels+'\nglobalThis.__opencorePhoneMusic=PhoneMusic;globalThis.__opencoreAcePhone=AcePhone;\n';
+  return CATALOG+panels+'\nglobalThis.__opencorePhoneMusic=PhoneMusic;\n';
 };

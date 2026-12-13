@@ -8,4 +8,3 @@ type Props = {
 };
 
 export function PhoneMusic(props: Props & { model: string }): React.ReactElement;
-export function AcePhone(props: Props): React.ReactElement;

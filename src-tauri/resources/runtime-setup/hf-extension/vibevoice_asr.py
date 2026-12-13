@@ -10,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import wave
 from io import BytesIO
 from xml.sax.saxutils import escape
@@ -324,10 +325,82 @@ def transcribe(folder):
     atomic_json(receipt, {**state, 'phase': 'complete', 'text': '\n'.join(lines), 'total': len(chunks)})
 
 
+
+
+def opencore_running():
+    """True while the OpenCore app is running (always True off Windows)."""
+    if os.name != "nt":
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    kernel.Process32FirstW.argtypes = kernel.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entry))
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    snapshot = kernel.CreateToolhelp32Snapshot(0x2, 0)
+    if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+        return True
+    try:
+        entry = Entry()
+        entry.dwSize = ctypes.sizeof(Entry)
+        found = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while found:
+            if entry.szExeFile.lower() == "opencore.exe":
+                return True
+            found = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+        return False
+    finally:
+        kernel.CloseHandle(snapshot)
+
+
+def watch_opencore(on_closed, grace_seconds, poll_seconds=5, running=opencore_running):
+    """Call on_closed once OpenCore has been closed for grace_seconds.
+
+    Started outside OpenCore (tests, a manual run) there is nothing to follow.
+    """
+    if not running():
+        return None
+    def follow():
+        closed_since = None
+        while True:
+            time.sleep(poll_seconds)
+            if running():
+                closed_since = None
+                continue
+            closed_since = closed_since or time.monotonic()
+            if time.monotonic() - closed_since >= grace_seconds:
+                on_closed()
+                return
+    thread = threading.Thread(target=follow, daemon=True, name="opencore-watchdog")
+    thread.start()
+    return thread
+
+
 if __name__ == '__main__':
     job_folder = Path(sys.argv[1])
     pid_file = job_folder / 'worker.pid'
     pid_file.write_text(str(os.getpid()), encoding='ascii')
+
+    def closed():
+        # OpenCore was closed (not just restarted for an update): stop the model.
+        try:
+            state_file = job_folder / 'state.json'
+            state = json.loads(state_file.read_text(encoding='utf-8'))
+            atomic_json(state_file, {**state, 'phase': 'failed',
+                                     'error': 'OpenCore was closed, so the transcription stopped. Choose Retry to continue from the last finished part.'})
+        finally:
+            pid_file.unlink(missing_ok=True)
+            os._exit(3)
+    # An update restart reopens OpenCore within seconds; a close does not.
+    watch_opencore(closed, grace_seconds=120)
     try:
         transcribe(job_folder)
     except Exception as error:

@@ -67,5 +67,17 @@ class MeetingTests(unittest.TestCase):
                          ['[00:03:00.000–00:03:05.000] Part 2: raw words'])
 
 
+
+class StopsWhenOpenCoreClosesTests(unittest.TestCase):
+    def test_worker_follows_opencore_and_ignores_runs_outside_it(self):
+        import time
+        import vibevoice_asr
+        seen, states = [], iter([True, False, False, False, False, False, False, False])
+        thread = vibevoice_asr.watch_opencore(lambda: seen.append(1), grace_seconds=0.05, poll_seconds=0.02,
+                                              running=lambda: next(states, False))
+        thread.join(3)
+        self.assertEqual(seen, [1])
+        self.assertIsNone(vibevoice_asr.watch_opencore(lambda: None, 1, running=lambda: False))
+
 if __name__ == '__main__':
     unittest.main()
