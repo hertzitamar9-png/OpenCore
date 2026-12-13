@@ -62,12 +62,12 @@
 .music-studio-start>button:hover:not(:disabled){background:color-mix(in srgb,var(--st-accent) 86%,var(--st-ink));border-color:var(--st-accent);color:var(--st-on-accent)}
 
 /* ---------- segmented tabs ---------- */
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs){
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs){
   display:flex;flex-wrap:wrap;gap:4px;width:fit-content;max-width:100%;margin:0;padding:4px;border:1px solid var(--st-edge);border-radius:11px;background:var(--st-card)}
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs)>button{
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs)>button{
   flex:none;min-height:32px;padding:0 14px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--st-muted);font-weight:500;box-shadow:none}
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs)>button:hover:not(:disabled){background:var(--st-field);border-color:transparent;color:var(--st-ink)}
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs)>button:is([aria-selected=true],[aria-pressed=true]){
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs)>button:hover:not(:disabled){background:var(--st-field);border-color:transparent;color:var(--st-ink)}
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs)>button:is([aria-selected=true],[aria-pressed=true]){
   background:var(--st-accent-soft);border-color:var(--st-accent-line);color:var(--st-ink);font-weight:600}
 .learning-studio .learning-mode{gap:4px;padding:4px;border:1px solid var(--st-edge);border-radius:11px;background:var(--st-field);width:fit-content;max-width:100%}
 .learning-studio .learning-mode>button{min-height:32px;border-color:transparent;background:transparent;color:var(--st-muted)}
@@ -98,12 +98,12 @@
 .game-dev-studio>details>.studio-form{border-color:var(--st-soft)}
 
 /* ---------- fields ---------- */
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(textarea,select:not(.themed-select),input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color])){
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(textarea,select:not(.themed-select),input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color])){
   min-height:38px;padding:9px 12px;border:1px solid var(--st-edge);border-radius:9px;background:var(--st-field);color:var(--st-ink);font:inherit;line-height:1.45;transition:border-color .14s,box-shadow .14s}
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) select.themed-select{border:1px solid var(--st-edge);border-radius:9px;background:var(--st-field);color:var(--st-ink);min-height:38px}
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(textarea,select,input):focus{outline:none;border-color:var(--st-accent);box-shadow:0 0 0 3px var(--st-accent-soft)}
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) textarea{min-height:110px;resize:vertical}
-:is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(textarea,input)::placeholder{color:color-mix(in srgb,var(--st-muted) 80%,transparent)}
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) select.themed-select{border:1px solid var(--st-edge);border-radius:9px;background:var(--st-field);color:var(--st-ink);min-height:38px}
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(textarea,select,input):focus{outline:none;border-color:var(--st-accent);box-shadow:0 0 0 3px var(--st-accent-soft)}
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) textarea{min-height:110px;resize:vertical}
+:is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(textarea,input)::placeholder{color:color-mix(in srgb,var(--st-muted) 80%,transparent)}
 :is(.media-form,.studio-form,.audio-studio,.learning-goal-card,.learning-card) label,:is(.game-dev-studio,.media-studio) .image-generation-panel label{
   gap:6px;font-size:var(--st-small);font-weight:500;color:var(--st-muted)}
 :is(.media-form,.studio-form,.audio-studio,.learning-goal-card,.learning-card) label :is(input,select,textarea),:is(.game-dev-studio,.media-studio) .image-generation-panel label :is(input,select,textarea){font-size:var(--st-font)}
@@ -232,12 +232,12 @@
 .audio-toolbar label{min-width:0;max-width:100%}
 .audio-toolbar select{width:auto;min-width:220px;max-width:100%}
 .music-studio .audio-toolbar select[aria-label="Song model"]:is(:hover, :focus):not(:disabled) {
-  outline: none;
-  border-color: var(--st-accent, #60a5fa);
-  background-color: color-mix(in srgb, var(--st-accent, #60a5fa) 15%, var(--st-field, #141b25));
+  outline: none !important;
+  border-color: var(--st-accent, #60a5fa) !important;
+  background-color: color-mix(in srgb, var(--st-accent, #60a5fa) 15%, var(--st-field, #141b25)) !important;
 }
 .music-studio .audio-toolbar select[aria-label="Song model"]:focus-visible:not(:disabled) {
-  box-shadow: 0 0 0 3px var(--st-accent-soft, #60a5fa26);
+  box-shadow: 0 0 0 3px var(--st-accent-soft, #60a5fa26) !important;
 }
 .audio-toolbar small{color:var(--st-muted);font-size:var(--st-small)}
 .audio-card{padding:22px}
@@ -291,7 +291,7 @@
   .section-main :is(.game-dev-studio,.media-studio,.audio-studio){padding:18px 14px 32px;gap:16px}
   .section-main .music-studio:not(.music-studio-embedded){padding:18px 14px 24px}
   .section-main .learning-studio{padding:14px 12px}
-  :is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs){flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}
+  :is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(.learning-tabs,.model-category-tabs,.studio-tabs,.image-mode-tabs){flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}
   .section-main :is(.media-form,.media-history,.studio-form,.studio-jobs,.learning-goal-card,.learning-card,.audio-card,.audio-panel),
   :is(.game-dev-studio,.media-studio) .image-generation-panel{padding:16px}
   :is(.game-dev-studio,.media-studio,.music-studio)>header h1,.learning-heading h1,.studio-header h1{font-size:calc(20px * var(--ui-scale,1))}
@@ -302,7 +302,7 @@
   .audio-toolbar label{flex:1 1 100%}
   .audio-toolbar select{flex:1;min-width:0}
   .audio-capture{padding:28px 16px}
-  :is(.learning-studio,.game-dev-studio,.media-studio,.audio-studio) :is(textarea,select,input){font-size:16px}
+  :is(.learning-studio,.music-studio,.game-dev-studio,.media-studio,.audio-studio) :is(textarea,select,input){font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){
   .studio-progress.is-indeterminate>i{animation:none;width:100%;opacity:.45}
