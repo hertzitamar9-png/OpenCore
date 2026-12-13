@@ -126,3 +126,14 @@
   color: var(--theme-ink, #cbd2df) !important;
   background: var(--theme-highlight, #ffffff18) !important;
 }
+
+/* The icons are scaled to 14px, so a 1px straight line can land between two
+   pixel rows and render as two dim rows: minimize looked darker than maximize,
+   and both darker than the close X. Draw straight lines pixel-sharp so all
+   three icons show the same color. */
+.window-titlebar .window-controls > button svg {
+  shape-rendering: crispEdges;
+}
+.window-titlebar .window-controls > button.window-close svg {
+  shape-rendering: geometricPrecision;
+}
