@@ -137,3 +137,8 @@
 .window-titlebar .window-controls > button.window-close svg {
   shape-rendering: geometricPrecision;
 }
+/* A 1px minus still lands between pixel rows at some display scales and looks
+   faint next to the X; draw it thicker so it covers whole rows. */
+.window-titlebar .window-controls > button[aria-label="Minimize OpenCore"] svg :is(path, line) {
+  stroke-width: 3px;
+}
