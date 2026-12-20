@@ -122,6 +122,48 @@ class ManagedEngineTests(unittest.TestCase):
         with engines.runtime_lock(path):
             pass
 
+    def test_loyal_rotated_ternary_uses_only_its_patched_engine(self):
+        pinned = {'format': 'gguf', 'repository': 'LoyalAI/loyal-6gb', 'managedEngine': 'loyal-cpu-v1',
+                  'revision': '5a1e0aadca6e25468146e0ef18e1f191102de693'}
+        self.assertEqual(engines.engine_for(pinned), 'loyal-cpu-v1')
+        # Another revision or format never reaches the reviewed build.
+        self.assertIsNone(engines.engine_for({**pinned, 'revision': 'f' * 40}))
+        self.assertIsNone(engines.engine_for({**pinned, 'format': 'safetensors'}))
+        self.assertIsNone(engines.engine_for({**pinned, 'managedEngine': None}))
+        entry = next(e for e in json.loads((Path(engines.__file__).parent / 'publisher-models.json').read_text(encoding='utf-8'))['entries']
+                     if e['repository'] == 'LoyalAI/loyal-6gb')
+        self.assertEqual(engines.engine_for(entry), 'loyal-cpu-v1')
+        for engine_id in ('loyal-cpu-v1', 'loyal-cuda13-v1'):
+            self.assertRegex(engines.definition(engine_id)['sha256'], '^[a-f0-9]{64}$')
+            self.assertEqual(engines.folder(self.root, engine_id).name, engine_id)
+
+    def test_loyal_runs_on_cuda_13_or_cpu_never_on_vulkan(self):
+        with patch.object(engines, 'cuda_driver_version', return_value=13030), patch.object(engines, 'vulkan_gpu_available', return_value=True):
+            self.assertEqual(engines.select_engine('loyal-cpu-v1', 'auto'), 'loyal-cuda13-v1')
+            self.assertEqual(engines.select_engine('loyal-cpu-v1', 'cpu'), 'loyal-cpu-v1')
+            with self.assertRaisesRegex(ValueError, 'Vulkan is not available'):
+                engines.select_engine('loyal-cpu-v1', 'vulkan')
+        with patch.object(engines, 'cuda_driver_version', return_value=12040):
+            # The patched build is CUDA 13 only: an older driver falls back to the CPU build.
+            self.assertEqual(engines.select_engine('loyal-cpu-v1', 'auto'), 'loyal-cpu-v1')
+            with self.assertRaisesRegex(ValueError, 'CUDA requires'):
+                engines.select_engine('loyal-cpu-v1', 'cuda')
+        with patch.object(engines, 'cuda_driver_version', return_value=0):
+            self.assertEqual(engines.select_engine('loyal-cpu-v1', 'auto'), 'loyal-cpu-v1')
+
+    def test_loyal_launch_uses_publisher_sampling(self):
+        folder = self.root / 'models/hub/loyal'; folder.mkdir(parents=True)
+        entry = {'format': 'gguf', 'repository': 'LoyalAI/loyal-6gb', 'managedEngine': 'loyal-cpu-v1',
+                 'revision': '5a1e0aadca6e25468146e0ef18e1f191102de693', 'contextTokens': 32768,
+                 'localDirectory': str(folder), 'files': [{'filename': 'loyal-6gb.gguf', 'role': 'model'}]}
+        with patch.object(engines, 'cuda_driver_version', return_value=13030):
+            plan = runtime_plan(entry, self.root, self.root / 'resources')
+        self.assertEqual(plan['publisherEngine'], 'loyal-cuda13-v1')
+        command = plan['command']
+        self.assertEqual(command[command.index('--presence-penalty') + 1], '1.5')
+        self.assertEqual(command[command.index('--top-k') + 1], '20')
+        self.assertEqual(command[command.index('--gpu-layers') + 1], 'auto')
+
     def test_engine_selection_requires_gguf_and_recognizes_hub_metadata(self):
         self.assertEqual(engines.engine_for({'format': 'gguf', 'modelType': 'flint'}), 'flint-cpu-v1')
         self.assertEqual(engines.engine_for({'format': 'gguf', 'modelType': 'raon1_mini'}), 'raon-cpu-v1')

@@ -340,6 +340,49 @@
         "cublasLt64_12.dll",
         "cudart64_12.dll"
       ]
+    },
+    "loyal-cpu-v1": {
+      "label": "Loyal llama.cpp \u00b7 CPU",
+      "url": "https://github.com/hertzitamar9-png/OpenCore/releases/download/runtime-loyal-1f1e6cb2/loyal-llama-win-x64-cpu-1f1e6cb2.zip",
+      "sha256": "dca685839d2ef566407b726997e36c7027df846eeec2fc56bb8ed6f5e0e30d3a",
+      "bytes": 13316401,
+      "source": "https://github.com/ggml-org/llama.cpp",
+      "revision": "1f1e6cb26a478c772d8d1c1d456f62ecd1a3be6c",
+      "patch": "https://huggingface.co/LoyalAI/loyal-6gb/blob/5a1e0aadca6e25468146e0ef18e1f191102de693/runtime/llama-cpp-explicit-post.patch",
+      "patchSha256": "ca5c760cb0879a83279f9d0675892b1b8b9e0f7b62a736bb960a87f8784c39b6",
+      "requiredFiles": [
+        "llama-server.exe",
+        "llama-server-impl.dll",
+        "llama.dll",
+        "llama-common.dll",
+        "ggml.dll",
+        "ggml-base.dll",
+        "ggml-cpu-x64.dll",
+        "LICENSE",
+        "runtime-info.json"
+      ]
+    },
+    "loyal-cuda13-v1": {
+      "label": "Loyal llama.cpp \u00b7 CUDA 13",
+      "url": "https://github.com/hertzitamar9-png/OpenCore/releases/download/runtime-loyal-1f1e6cb2/loyal-llama-win-x64-cuda13-1f1e6cb2.zip",
+      "sha256": "f2e68e999398c536838889a9adb4da867de78a401cdbdef131526d4eb15b51c1",
+      "bytes": 220401575,
+      "source": "https://github.com/ggml-org/llama.cpp",
+      "revision": "1f1e6cb26a478c772d8d1c1d456f62ecd1a3be6c",
+      "patch": "https://huggingface.co/LoyalAI/loyal-6gb/blob/5a1e0aadca6e25468146e0ef18e1f191102de693/runtime/llama-cpp-explicit-post.patch",
+      "patchSha256": "ca5c760cb0879a83279f9d0675892b1b8b9e0f7b62a736bb960a87f8784c39b6",
+      "requiredFiles": [
+        "llama-server.exe",
+        "llama-server-impl.dll",
+        "llama.dll",
+        "llama-common.dll",
+        "ggml.dll",
+        "ggml-base.dll",
+        "ggml-cpu-x64.dll",
+        "ggml-cuda.dll",
+        "LICENSE",
+        "runtime-info.json"
+      ]
     }
   }
 }

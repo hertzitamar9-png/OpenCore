@@ -471,6 +471,9 @@ def runtime_plan(entry, root, resources, prefer_gpu=True, backend_override=None)
                 command += ['--device', ','.join(dory_cuda_devices())]
         if specialized_engine and str(entry.get('repository', '')).lower() in INKLING_GGUF:
             command += ['--temp', '1.0', '--top-p', '1.0', '--top-k', '0', '--min-p', '0.0']
+        if specialized_engine == 'loyal-cpu-v1':
+            # Publisher defaults; the presence penalty keeps tool-calling chats from looping.
+            command += ['--temp', '1.0', '--top-p', '0.95', '--top-k', '20', '--min-p', '0', '--presence-penalty', '1.5']
         template = _chat_template_path(entry, folder)
         if template is not None:
             command += ['--chat-template-file', str(template)]

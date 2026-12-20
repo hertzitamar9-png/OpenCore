@@ -696,10 +696,11 @@ class BridgeState:
         result['runtimePreparation']=copy.deepcopy(preparation)
         result['operatingMode']=mode
         if entry.get('format') == 'gguf' and supports_text_generation(entry):
-            from managed_engines import engine_for, VULKAN_VARIANTS
+            from managed_engines import engine_for, CUDA_VARIANTS, VULKAN_VARIANTS
             base = engine_for(entry) or 'lfm3-cpu-v1'
             result['runtimeChoices'] = (['auto', 'cuda'] if base in ('dory-cuda13-v1','edge0-cuda13-v1','nanbeige-extreme-cuda12-v1') else
-                                        ['auto', 'cuda', 'vulkan', 'cpu'] if base in VULKAN_VARIANTS else ['auto', 'cpu'])
+                                        ['auto', 'cuda', 'vulkan', 'cpu'] if base in VULKAN_VARIANTS else
+                                        ['auto', 'cuda', 'cpu'] if base in CUDA_VARIANTS else ['auto', 'cpu'])
         elif entry.get('format') == 'safetensors' and entry.get('runtime', {}).get('adapter') == 'transformers':
             result['runtimeChoices'] = ['auto', 'cuda', 'cpu']
         if entry.get('id')=='hf-0a1ab2972368aa19f3cb9a62':

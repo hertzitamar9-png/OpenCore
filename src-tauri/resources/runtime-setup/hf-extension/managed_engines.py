@@ -20,12 +20,16 @@ INKLING_GGUF = {
     'ggml-org/inkling-2-mini-gguf': ('inkling-loop-cpu-v1', 'db61c5b492a6a034d986328d28274af0a439aa6c'),
 }
 INKLING_ENGINES = frozenset(engine for engine, _ in INKLING_GGUF.values())
+# Loyal 6GB stores ternary weights in a rotated basis: standard llama.cpp loads it
+# but generates nonsense. Only the reviewed revision gets the publisher-patched build.
+LOYAL_GGUF = ('loyalai/loyal-6gb', '5a1e0aadca6e25468146e0ef18e1f191102de693')
 VULKAN_VARIANTS = {'lfm3-cpu-v1': 'lfm3-vulkan-v1', 'flint-cpu-v1': 'flint-vulkan-v1',
                    'inkling-unsloth-cpu-v1': 'inkling-unsloth-vulkan-v1', 'minicpm-cpu-v1': 'minicpm-vulkan-v1'}
 CUDA_VARIANTS = {'lfm3-cpu-v1': {12: 'lfm3-cuda12-v1', 13: 'lfm3-cuda13-v1'},
                  'flint-cpu-v1': {12: 'flint-cuda12-v1', 13: 'flint-cuda13-v1'},
                  'inkling-unsloth-cpu-v1': {12: 'inkling-unsloth-cuda12-v1', 13: 'inkling-unsloth-cuda13-v1'},
-                 'minicpm-cpu-v1': {12: 'minicpm-cuda12-v1', 13: 'minicpm-cuda13-v1'}}
+                 'minicpm-cpu-v1': {12: 'minicpm-cuda12-v1', 13: 'minicpm-cuda13-v1'},
+                 'loyal-cpu-v1': {13: 'loyal-cuda13-v1'}}
 
 
 def cuda_driver_version():
@@ -190,6 +194,8 @@ def engine_for(entry):
     reviewed = INKLING_GGUF.get(repository)
     if reviewed and (entry.get('managedEngine'), entry.get('revision')) == reviewed:
         return reviewed[0]
+    if (repository, entry.get('revision')) == LOYAL_GGUF and entry.get('managedEngine') == 'loyal-cpu-v1':
+        return 'loyal-cpu-v1'
     if entry.get('managedEngine')=='edge0-cuda13-v1' and repository.startswith(('edge0/edge0-120b','edge0/edge0-145b')):return 'edge0-cuda13-v1'
     if entry.get('managedEngine')=='raon-nano-cpu-v1' and repository=='krafton/raon-1-nano-gguf':return 'raon-nano-cpu-v1'
     if entry.get('nativeWeightProfile') and entry.get('managedEngine') == 'dory-cuda13-v1':
@@ -222,7 +228,8 @@ def folder(root, engine_id):
     if (engine_id not in engine_variants('inkling-unsloth-cpu-v1') and engine_id != 'inkling-loop-cpu-v1'
             and engine_id not in ('flint-cpu-v1', 'raon-cpu-v1', 'edgerock-cpu-v1', 'lfm3-cpu-v1', 'velociq8-cpu-v1', 'prism-cpu-v1', 'lfm3-vulkan-v1', 'flint-vulkan-v1',
                          'lfm3-cuda12-v1', 'lfm3-cuda13-v1', 'flint-cuda12-v1', 'flint-cuda13-v1', 'cuda12-libs-v1', 'cuda13-libs-v1',
-                         'dory-cuda13-v1','minicpm-cpu-v1','minicpm-vulkan-v1','minicpm-cuda12-v1','minicpm-cuda13-v1','raon-nano-cpu-v1','edge0-cuda13-v1','nanbeige-extreme-cuda12-v1','nanbeige-extreme-cuda12-libs-v1')):
+                         'dory-cuda13-v1','minicpm-cpu-v1','minicpm-vulkan-v1','minicpm-cuda12-v1','minicpm-cuda13-v1','raon-nano-cpu-v1','edge0-cuda13-v1','nanbeige-extreme-cuda12-v1','nanbeige-extreme-cuda12-libs-v1',
+                         'loyal-cpu-v1','loyal-cuda13-v1')):
         raise ValueError('Unknown managed publisher runtime')
     base = Path(root).resolve() / 'runtime-setup/engines'
     target = (base / engine_id).resolve()
