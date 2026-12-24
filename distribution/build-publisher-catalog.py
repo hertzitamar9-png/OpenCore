@@ -148,6 +148,8 @@ def build():
     from hf_nanbeige_extreme import catalog_entry as extreme_catalog_entry, original_catalog_entry
     entries.extend((validate_entry(extreme_catalog_entry()), validate_entry(original_catalog_entry())))
     entries.sort(key=lambda e: (e['familyId'], e.get('catalogOrder', 0), e['format'] != 'gguf', e['bytes'], e['id']))
+    # Keep the existing publisher-patched Loyal edition in reproducible builds.
+    entries.append(validate_entry(json.loads((HERE / 'hf-research/loyal-reviewed-entry.json').read_text(encoding='utf-8'))))
     from speech_support import speech_support
     return {'schema': 1, 'entries': entries, 'speechSupport': speech_support(catalog, entries)}
 

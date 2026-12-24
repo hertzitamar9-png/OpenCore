@@ -2,7 +2,7 @@
   "schema": 1,
   "requirement": "At least five distinct named published packages per built-in checkpoint",
   "allModelsMeetMinimum": false,
-  "families": 621,
+  "families": 623,
   "withFive": 241,
   "models": [
     {
@@ -5211,6 +5211,17 @@
       ]
     },
     {
+      "id": "hf-nanbeige-4-3-3b-barozp",
+      "label": "Nanbeige4.3-3B Uncensored (barozp)",
+      "category": "text",
+      "quantizations": 2,
+      "readyToInstallChoices": false,
+      "source": "bundled packages",
+      "repositories": [
+        "barozp/Nanbeige4.3-3B-Uncensored-GGUF"
+      ]
+    },
+    {
       "id": "local-nanbeige-extreme",
       "label": "Nanbeige Extreme",
       "category": "text",
@@ -5959,6 +5970,17 @@
         "LiquidAI/LFM3-VL-2B-MLX-bf16",
         "LiquidAI/LFM3-VL-2B-NVFP4",
         "LiquidAI/LFM3-VL-2B-ONNX"
+      ]
+    },
+    {
+      "id": "publisher-loyal-6gb",
+      "label": "Loyal 6GB",
+      "category": "text",
+      "quantizations": 1,
+      "readyToInstallChoices": false,
+      "source": "bundled packages",
+      "repositories": [
+        "LoyalAI/loyal-6gb"
       ]
     },
     {

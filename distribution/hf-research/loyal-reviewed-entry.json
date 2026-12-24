@@ -1,0 +1,90 @@
+{
+  "id": "hf-53c8e3ed0b4ca4dc0b71a022",
+  "repository": "LoyalAI/loyal-6gb",
+  "revision": "5a1e0aadca6e25468146e0ef18e1f191102de693",
+  "variantKey": "gguf:loyal-6gb.gguf",
+  "name": "Loyal 6GB · Ternary TQ1_0",
+  "quantization": "Ternary TQ1_0",
+  "format": "gguf",
+  "subdirectory": "",
+  "category": "text",
+  "inputModalities": [
+    "text"
+  ],
+  "outputModalities": [
+    "text"
+  ],
+  "bytes": 6163839520,
+  "files": [
+    {
+      "repository": "LoyalAI/loyal-6gb",
+      "revision": "5a1e0aadca6e25468146e0ef18e1f191102de693",
+      "filename": "loyal-6gb.gguf",
+      "bytes": 6163839520,
+      "sha256": "fd6c4ab8bad7bd626b70c14fe139818b2501c54ced96130672afc01aed8ec079",
+      "gitBlobSha1": null,
+      "role": "model",
+      "pinned": true
+    }
+  ],
+  "installable": true,
+  "reason": null,
+  "modelType": "qwen35",
+  "architectures": [],
+  "runtime": {
+    "adapter": "gguf",
+    "available": false,
+    "inferenceVerified": false,
+    "reason": "The publisher-patched Windows runtime prepares automatically (CUDA 13 on NVIDIA GPUs, CPU otherwise); actual generation is checked after installation. Standard llama.cpp cannot run these rotated ternary weights."
+  },
+  "private": false,
+  "gated": false,
+  "sourceUrl": "https://huggingface.co/LoyalAI/loyal-6gb",
+  "status": "not-installed",
+  "contextTokens": 32768,
+  "memoryMode": "echo",
+  "familyId": "publisher-loyal-6gb",
+  "familyLabel": "Loyal 6GB",
+  "originalRepository": "Qwen/Qwen3.8-27B",
+  "builtIn": true,
+  "nativeModelIds": [],
+  "libraryCategory": "text",
+  "builtInDescription": "A 27B assistant model built on Qwen3.8-27B with almost every weight stored as -1, 0 or +1, so it is a single 6.16 GB download. Built for following instructions, tool calls and multi-step tasks; thinks before answering. It runs on its own publisher-patched llama.cpp engine with ECHO; it cannot load in standard llama.cpp. First published checkpoint; the publisher is still training it.",
+  "license": "apache-2.0",
+  "managedEngine": "loyal-cpu-v1",
+  "catalogOrder": 0,
+  "echoWorkingWindowTokens": 32768,
+  "outputsText": true,
+  "supportsTextGeneration": true,
+  "operatingModes": [
+    {
+      "id": "native",
+      "targetContextTokens": 262144,
+      "contextTokens": 262144,
+      "supported": true
+    },
+    {
+      "id": "echo",
+      "targetContextTokens": 32768,
+      "contextTokens": 32768,
+      "supported": true
+    }
+  ],
+  "publishedContextTokens": 262144,
+  "modeAvailability": [
+    {
+      "id": "native",
+      "targetContextTokens": 262144,
+      "contextTokens": 262144,
+      "supported": true,
+      "scope": "text"
+    },
+    {
+      "id": "echo",
+      "targetContextTokens": 32768,
+      "contextTokens": 32768,
+      "supported": true,
+      "scope": "text"
+    }
+  ]
+}

@@ -4604,6 +4604,24 @@
           ]
         }
       ]
+    },
+    {
+      "repository": "barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+      "familyId": "hf-nanbeige-4-3-3b-barozp",
+      "label": "Nanbeige4.3-3B Uncensored (barozp)",
+      "category": "text",
+      "description": "Community GGUF edition of Nanbeige4.3-3B with separate Q4_K_M and Q8_0 downloads. Native and ECHO share the same model weights.",
+      "supportedContextTokens": 32768,
+      "sources": [
+        {
+          "repository": "barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+          "managedEngine": "lfm3-cpu-v1",
+          "onlyVariantKeys": [
+            "gguf:Nanbeige4.3-3B-Uncensored-Q4_K_M.gguf",
+            "gguf:Nanbeige4.3-3B-Uncensored-Q8_0.gguf"
+          ]
+        }
+      ]
     }
   ]
 }

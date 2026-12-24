@@ -89521,6 +89521,188 @@
       ]
     },
     {
+      "id": "hf-86b35800417c39bc4cd5c03b",
+      "repository": "barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+      "revision": "94df8cf09d5d5f693c495c63ab5191dd0724bbba",
+      "variantKey": "gguf:Nanbeige4.3-3B-Uncensored-Q4_K_M.gguf",
+      "name": "Nanbeige4.3-3B Uncensored (barozp) · Q4_K_M",
+      "quantization": "Q4_K_M",
+      "format": "gguf",
+      "subdirectory": "",
+      "category": "text",
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "text"
+      ],
+      "bytes": 2574808256,
+      "files": [
+        {
+          "repository": "barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+          "revision": "94df8cf09d5d5f693c495c63ab5191dd0724bbba",
+          "filename": "Nanbeige4.3-3B-Uncensored-Q4_K_M.gguf",
+          "bytes": 2574808256,
+          "sha256": "d93feb61a851c3eea675afb17f87277c8d84891ac25c2fd90c5d74721f0464b4",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "installable": true,
+      "reason": null,
+      "modelType": "nanbeige",
+      "architectures": [],
+      "runtime": {
+        "adapter": "gguf",
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "The pinned Windows runtime prepares automatically; actual generation is checked after installation. Vision and action-harness execution are unverified."
+      },
+      "private": false,
+      "gated": false,
+      "sourceUrl": "https://huggingface.co/barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+      "status": "not-installed",
+      "contextTokens": 32768,
+      "memoryMode": "echo",
+      "familyId": "hf-nanbeige-4-3-3b-barozp",
+      "familyLabel": "Nanbeige4.3-3B Uncensored (barozp)",
+      "originalRepository": "barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "text",
+      "builtInDescription": "Community GGUF edition of Nanbeige4.3-3B with separate Q4_K_M and Q8_0 downloads. Native and ECHO share the same model weights.",
+      "license": "apache-2.0",
+      "supportedContextTokens": 32768,
+      "managedEngine": "lfm3-cpu-v1",
+      "catalogOrder": 0,
+      "echoWorkingWindowTokens": 32768,
+      "outputsText": true,
+      "supportsTextGeneration": true,
+      "operatingModes": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true
+        }
+      ],
+      "publishedContextTokens": 524288,
+      "modeAvailability": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        }
+      ]
+    },
+    {
+      "id": "hf-772a6468cb6e09c12b6648cc",
+      "repository": "barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+      "revision": "94df8cf09d5d5f693c495c63ab5191dd0724bbba",
+      "variantKey": "gguf:Nanbeige4.3-3B-Uncensored-Q8_0.gguf",
+      "name": "Nanbeige4.3-3B Uncensored (barozp) · Q8_0",
+      "quantization": "Q8_0",
+      "format": "gguf",
+      "subdirectory": "",
+      "category": "text",
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "text"
+      ],
+      "bytes": 4434787296,
+      "files": [
+        {
+          "repository": "barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+          "revision": "94df8cf09d5d5f693c495c63ab5191dd0724bbba",
+          "filename": "Nanbeige4.3-3B-Uncensored-Q8_0.gguf",
+          "bytes": 4434787296,
+          "sha256": "bfd895d44d37a94c5979588716df8e17b23587936133fdffcf0c21f3edcecff1",
+          "gitBlobSha1": null,
+          "role": "model",
+          "pinned": true
+        }
+      ],
+      "installable": true,
+      "reason": null,
+      "modelType": "nanbeige",
+      "architectures": [],
+      "runtime": {
+        "adapter": "gguf",
+        "available": false,
+        "inferenceVerified": false,
+        "reason": "The pinned Windows runtime prepares automatically; actual generation is checked after installation. Vision and action-harness execution are unverified."
+      },
+      "private": false,
+      "gated": false,
+      "sourceUrl": "https://huggingface.co/barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+      "status": "not-installed",
+      "contextTokens": 32768,
+      "memoryMode": "echo",
+      "familyId": "hf-nanbeige-4-3-3b-barozp",
+      "familyLabel": "Nanbeige4.3-3B Uncensored (barozp)",
+      "originalRepository": "barozp/Nanbeige4.3-3B-Uncensored-GGUF",
+      "builtIn": true,
+      "nativeModelIds": [],
+      "libraryCategory": "text",
+      "builtInDescription": "Community GGUF edition of Nanbeige4.3-3B with separate Q4_K_M and Q8_0 downloads. Native and ECHO share the same model weights.",
+      "license": "apache-2.0",
+      "supportedContextTokens": 32768,
+      "managedEngine": "lfm3-cpu-v1",
+      "catalogOrder": 0,
+      "echoWorkingWindowTokens": 32768,
+      "outputsText": true,
+      "supportsTextGeneration": true,
+      "operatingModes": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true
+        }
+      ],
+      "publishedContextTokens": 524288,
+      "modeAvailability": [
+        {
+          "id": "native",
+          "targetContextTokens": 1048576,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        },
+        {
+          "id": "echo",
+          "targetContextTokens": 32768,
+          "contextTokens": 32768,
+          "supported": true,
+          "scope": "text"
+        }
+      ]
+    },
+    {
       "id": "hf-6e616e626569676565787472",
       "repository": "local/Nanbeige-Extreme",
       "revision": "527d4a61bdbac641176cd1677d269c7eb4a50e72",
